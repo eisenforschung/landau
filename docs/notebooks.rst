@@ -17,3 +17,4 @@ Examples
    notebooks/ASE/FCC_BCC_Fe.ipynb
    notebooks/ASE/EMT_CuAg.ipynb
    notebooks/ASE/Hydrate.ipynb
+   notebooks/Logo.ipynb
