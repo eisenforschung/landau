@@ -1997,6 +1997,20 @@ def test_tag_features_terminal_closure_is_where_the_gap_closes_not_where_the_tra
     assert [grid[i] for i, pt in enumerate(out) if pt.congruent] == pytest.approx([0.3])
 
 
+def test_terminal_closure_does_not_extrapolate_across_another_closure():
+    """A lens between an azeotrope and the pure component it runs into, too
+    narrow in T for more than one trace point: that point's nearest neighbour
+    lies on the far side of the azeotrope, where the gap has nearly closed
+    again. A straight line through the two gaps misses the terminal (it closes
+    near c = 1.19 here), so the extrapolation needs a neighbour within the
+    closure window, and without one the closure is left untagged for
+    TerminalRefiner. The azeotrope itself stays tagged."""
+    shared = [0.70, 0.75, 0.80, 0.85, 0.889, 0.9953]
+    gaps = [0.03, 0.025, 0.02, 0.01, 4.45e-4, 2.87e-4]
+    out = ClausiusClapeyronRefiner()._tag_features(_gap_points(len(gaps)), _gap_phases(gaps, shared))
+    assert [shared[i] for i, pt in enumerate(out) if pt.congruent] == [0.889]
+
+
 def test_one_sided_congruent_minimum_keeps_the_traced_tag_when_the_solve_fails(isomorphous_minimum, monkeypatch):
     """The lens's B branch is left out of the sampled mu window, so the line
     ends at the minimum; with the exact solve failing the traced closure is

@@ -1584,6 +1584,11 @@ class ClausiusClapeyronRefiner(_CCBase):
                 out.append(exact)
         return out
 
+    @property
+    def _closure_window(self) -> float:
+        """Distance in shared composition within which traced points belong to one closure."""
+        return 3 * self.dc_max
+
     def _closures(self, points, phases) -> list[int]:
         """Indices into ``points`` of the closures of the line: the narrowest
         point of every dip of the gap below ``congruent_tol`` times the widest
@@ -1609,7 +1614,7 @@ class ClausiusClapeyronRefiner(_CCBase):
         # Points closing within a few trace steps of one composition are the
         # same closure and yield one tag, the narrowest of them (argmin takes
         # the earliest of a tie), so a line needs no splitting into branches.
-        window = 3 * self.dc_max
+        window = self._closure_window
         lo = np.searchsorted(shared, shared - window, side="left")
         hi = np.searchsorted(shared, shared + window, side="right")
         return [int(where[i]) for i in np.flatnonzero(closing)
@@ -1624,7 +1629,12 @@ class ClausiusClapeyronRefiner(_CCBase):
         ``pt.mu``), the line ends at ``pt`` (no point of it lies closer to the
         terminal in shared composition) and the gap, extrapolated to zero
         along the line from ``pt`` and its neighbour, closes within ``dc_max``
-        of the terminal. The composition of ``pt`` says nothing on its own: a
+        of the terminal. The extrapolation needs a neighbour within
+        :attr:`_closure_window`: one further away can lie past another closure
+        of the line -- an azeotrope between a narrow lens and the terminal it
+        runs into, say -- and a straight line through the two gaps measures
+        neither, so without a near neighbour the closure is left to
+        :class:`TerminalRefiner`. The composition of ``pt`` says nothing on its own: a
         liquidus running into the pure component's melting point stops short
         of it by whatever the last trace step left, while an interior fold
         traced on one side only (the other branch dominated, or outside the
@@ -1648,7 +1658,7 @@ class ClausiusClapeyronRefiner(_CCBase):
             return True
         i = np.argmin(np.abs(shared[inward] - c0))
         c1, g1 = shared[inward][i], gap[inward][i]
-        if g1 <= g0:
+        if g1 <= g0 or abs(c1 - c0) > self._closure_window:
             # nothing to extrapolate from: left to TerminalRefiner rather than tagged here
             return True
         closes_at = c0 - g0 * (c1 - c0) / (g1 - g0)

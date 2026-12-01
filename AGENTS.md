@@ -234,6 +234,7 @@ Every phase obeys a scalar-in/scalar-out, shape-preserving contract;
     Per line,
     `_tag_features` tags closures: `ClausiusClapeyronRefiner(congruent_tol=0.1)` finds where `|c1 - c2| ≤ tol · max(gap)` (relative — closures have no absolute scale) and solves the congruent point exactly in `(T, mu)`;
     a closure that belongs to a pure component (`_terminal_closure`, decided by reach, not composition) is left to `TerminalRefiner`.
+    `_terminal_closure` extrapolates the gap to the terminal only from a neighbour within `_closure_window` (`3 * dc_max`, the window `_closures` groups by), since a farther one can lie past another closure such as an azeotrope.
     `MiscibilityGapRefiner` bisects the consolute point to `closure_xtol=1e-3` K using `_gap_jump` and emits it as a congruent `RefinedMiscibilityGap`;
     `_lines` splits one phase's separate domes.
   - `TerminalRefiner` — T-scan at c = 0 and c = 1 at effectively infinite μ (`_KT_FAR = 40` kT past the window, only phases within `_TERMINAL_C_TOL = 1e-6` of the terminal compete);
