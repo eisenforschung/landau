@@ -183,6 +183,7 @@ Every phase obeys a scalar-in/scalar-out, shape-preserving contract;
 - 2-D: `SurfaceInterpolator.fit(T, c, H) → FittedSurface`, `FittedSurface.slice_at(T) → Interpolation`.
   `CalphadSurface2DInterpolator` (in `basic.py`) is poly-in-T Redlich–Kister in c and needs c=0 and c=1 terminal phases.
   Its terminal T-model is `terminal_interpolator=`, default `SGTE(4)`.
+  It fits one Redlich–Kister count at every temperature, capped once by the isotherm with the fewest samples between its terminals (under `num_coeffs="auto"` chosen from the isotherms' pooled leave-one-out errors).
   Pass `WhitneyTemperatureInterpolator()` when evaluating below the fitted T-window: SGTE's entropy is unbounded as `T → 0` and fabricates spurious low-T liquid fields.
 - `softplus.py`: `SoftplusFit` (1-D) and `SoftplusSurface2DInterpolator`, fitting `H(T,c) = off(T) + Σ softplus(α_i(T))·softplus(b_i(T)·(cn + c_i(T)))` — non-negative amplitudes make every fixed-T slice convex (no spurious miscibility gaps);
   the slope `b_i` is a polynomial in 1/T because wells sharpen on cooling.
