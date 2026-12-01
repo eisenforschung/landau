@@ -663,18 +663,13 @@ def test_default_eos_parameter_count_is_capped_by_the_volumes():
     assert np.isfinite(five.line_free_energy(300.0))
 
 
-def test_a_self_chosen_parameter_count_is_capped_too():
-    # PolyFit("auto") selects under an L1 penalty on a degree-ten basis, which is
-    # underdetermined on this many volumes and asks for about as many parameters as there
-    # are points; the cap has to reach it as well or the fit interpolates exactly
-    volumes = np.linspace(18.0, 22.0, 5)
-    auto = grueneisen_phase("auto", volumes=volumes, eos=PolyFit("auto"))
-    fixed = grueneisen_phase("fixed", volumes=volumes, eos=PolyFit(8))
+def test_a_self_chosen_parameter_count_stays_below_the_volumes():
+    # PolyFit("auto") selects by leave-one-out error, which a polynomial through every
+    # volume does not have, so the fit it comes back with is not an exact interpolation
+    auto = grueneisen_phase("auto", volumes=np.linspace(18.0, 22.0, 5), eos=PolyFit("auto"))
     residual = auto.helmholtz_free_energies(300.0) - auto._fit(300.0).curve(auto.sampled_volumes)
-    assert np.count_nonzero(np.abs(residual) > 1e-12) > 0  # not an exact interpolation
-    # capped to the same four parameters, so it is the same fit
-    assert_allclose(auto.line_free_energy(300.0), fixed.line_free_energy(300.0), atol=1e-12)
-    assert_allclose(auto.equilibrium_volume(300.0), fixed.equilibrium_volume(300.0), atol=1e-9)
+    assert np.count_nonzero(np.abs(residual) > 1e-12) > 0
+    assert np.isfinite(auto.line_free_energy(300.0))
 
 
 def test_interpolated_eos_locates_the_minimum_and_its_curvature():

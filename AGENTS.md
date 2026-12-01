@@ -169,7 +169,8 @@ Every phase obeys a scalar-in/scalar-out, shape-preserving contract;
   phases pickle plainly because their cached fits are not part of their state.
   Also `SplineFit` (wraps `UnivariateSpline`, `smoothing=0` interpolates, `degree` clamped to `len(x)-1`), `StitchedFit` (sorts its input, `edge` clamped), `G_calphad`, `_scalarize`.
   `RedlichKister.fit` is one `numpy.linalg.lstsq` on the mixing basis (under-determined → minimum norm, terminals only → the chord).
-  `PolyFit(nparam="auto")` picks the order by an L1 pre-fit (10-parameter Lasso, coefficients above 1e-10 survive);
+  `"auto"` parameter counts (`PolyFit.nparam`, `SGTE.nparam`, `RedlichKister.nparam`, `CalphadSurface2DInterpolator.num_coeffs`/`coeff_poly_order`) go through one selection: leave-one-out errors of every candidate count (`_loo_errors`, closed form from one QR of a Chebyshev or Legendre basis on the sampled interval), then `_select_nparam` takes the smallest count within one standard error of the best;
+  candidates stop at `_AUTO_MAX_NPARAM = 10` and below the number of distinct samples, and the fit is then the fixed-count one;
   `PolyFit(enforce_curvature=True)` fits concave via the `polyfit` package (the `constraints` extra), and without it warns and falls back to the unconstrained fit — a soft gate, not an `ImportAlarm`.
 - 2-D: `SurfaceInterpolator.fit(T, c, H) → FittedSurface`, `FittedSurface.slice_at(T) → Interpolation`.
   `CalphadSurface2DInterpolator` (in `basic.py`) is poly-in-T Redlich–Kister in c and needs c=0 and c=1 terminal phases.
