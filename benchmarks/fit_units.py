@@ -26,17 +26,17 @@ Measured 2026-12-01 (numpy 2.5.3, scipy 1.18.1, scikit-learn 1.9.1):
     PolyFit(4)                          unit interval         4.8e-16        9.1e-14
     PolyFit(4)                             300-2000 K         4.8e-16        9.1e-14
     PolyFit(4)                            1000-1100 K         1.3e-15        9.1e-14
-    PolyFit(4)                              11-13 A^3         1.7e-15        9.1e-14
+    PolyFit(4)                              11-13 A^3         1.3e-15        9.1e-14
     PolyFit(4)                                 0-1e-3         4.8e-16        9.1e-14
-    PolyFit(8)                          unit interval         2.2e-15        9.1e-14
-    PolyFit(8)                             300-2000 K         2.2e-15        9.1e-14
-    PolyFit(8)                            1000-1100 K         1.0e-14        9.1e-14
-    PolyFit(8)                              11-13 A^3         4.8e-15        9.1e-14
-    PolyFit(8)                                 0-1e-3         5.6e-15        9.1e-14
+    PolyFit(8)                          unit interval         2.8e-15        9.1e-14
+    PolyFit(8)                             300-2000 K         7.1e-15        9.1e-14
+    PolyFit(8)                            1000-1100 K         7.3e-15        9.1e-14
+    PolyFit(8)                              11-13 A^3         2.4e-15        9.1e-14
+    PolyFit(8)                                 0-1e-3         8.9e-15        9.1e-14
     StitchedFit(PolyFit(4))             unit interval         4.8e-16        9.1e-14
     StitchedFit(PolyFit(4))                300-2000 K         4.8e-16        9.1e-14
     StitchedFit(PolyFit(4))               1000-1100 K         1.3e-15        9.1e-14
-    StitchedFit(PolyFit(4))                 11-13 A^3         1.7e-15        9.1e-14
+    StitchedFit(PolyFit(4))                 11-13 A^3         1.3e-15        9.1e-14
     StitchedFit(PolyFit(4))                    0-1e-3         4.8e-16        9.1e-14
     SplineFit()                         unit interval         9.6e-16        5.4e-13
     SplineFit()                            300-2000 K         1.4e-15        4.5e-13
@@ -54,8 +54,8 @@ Measured 2026-12-01 (numpy 2.5.3, scipy 1.18.1, scikit-learn 1.9.1):
     WhitneyTemperatureInterpolator()        11-13 A^3         1.8e-15        1.8e-13
     WhitneyTemperatureInterpolator()           0-1e-3         9.6e-15        2.7e-13
     SGTE(3)                                  as given         1.2e-14        1.1e-12
-    SGTE(4)                                  as given         1.2e-14        1.1e-12
-    SGTE(8)                                  as given         2.3e-14        3.3e-12
+    SGTE(4)                                  as given         1.2e-14        2.2e-12
+    SGTE(8)                                  as given         1.7e-14        3.3e-12
     RedlichKister(3)                         as given         4.8e-16        9.1e-14
     RedlichKister(6)                         as given         4.8e-16        9.1e-14
 
