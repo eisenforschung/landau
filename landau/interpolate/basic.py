@@ -563,7 +563,8 @@ class CalphadSurface2DInterpolator(SurfaceInterpolator):
     """Number of Redlich-Kister interaction coefficients L_0..L_{n-1}.
 
     The same count is fitted at every temperature, capped at the number of samples the
-    sparsest isotherm has between its terminals.  ``"auto"`` picks it from the leave-one-out errors of every isotherm pooled."""
+    sparsest isotherm has between its terminals.  ``"auto"`` picks it from the leave-one-out
+    errors of every isotherm pooled."""
     terminal_sgte_order: int | None = None
     """SGTE order for the terminal free energies f0(T) and df(T).
 
