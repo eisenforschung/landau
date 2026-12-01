@@ -55,9 +55,7 @@ def test_PolyFit_hypothesis(coeffs):
     fit = pf.fit(x, y)
     assert np.allclose(fit(x), y, atol=1e-5)
     # Check that coefficients are reproduced, via the interpolation's own
-    # ascending-power interface rather than the wrapped poly1d's descending
-    # order.  Ridge regularization biases the recovered coefficients; the bias
-    # grows with polynomial degree and reaches ~1.5e-3 for the worst-conditioned
-    # degree-5 case on x in [0, 1], so allow a tolerance with margin above that.
-    # The fit values themselves are recovered far more tightly (atol=1e-5 above).
-    assert np.allclose(fit.coefficients, coeffs, atol=5e-3)
+    # ascending-power interface.  Ridge regularization biases the recovered
+    # coefficients; the fit is solved with x mapped onto [-1, 1] and y normalised,
+    # where the bias stays below 2e-5 over these degrees and coefficient ranges.
+    assert np.allclose(fit.coefficients, coeffs, atol=1e-4)

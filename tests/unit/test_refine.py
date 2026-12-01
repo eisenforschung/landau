@@ -2487,7 +2487,8 @@ def test_two_gaps_of_one_phase_each_get_their_closure():
     from landau.refine import DelaunayTripleRefiner
 
     liquid = _two_dome_liquid()
-    df = calc_phase_diagram([liquid], np.linspace(1000.0, 2000.0, 60), mu=120,
+    # the A-side dome closes near 2174 K
+    df = calc_phase_diagram([liquid], np.linspace(1000.0, 2400.0, 84), mu=120,
                             refine=[DelaunayTripleRefiner(), ClausiusClapeyronRefiner(),
                                     MiscibilityGapRefiner(max_steps=3000, c_jump_min=0.15)])
     closures = sorted(_closures(df), key=lambda g: g["c"].mean())

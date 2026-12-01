@@ -640,19 +640,6 @@ def test_default_eos_fits_to_well_under_a_millielectronvolt():
         assert np.abs(residual).max() < 1e-5
 
 
-def test_scaling_the_volume_coordinate_is_what_makes_that_possible():
-    # Raw volumes are around 20 cubic Angstrom, so a degree-five design matrix in them is
-    # conditioned at ~1e-20 and the fit degrades.  _fit_interpolator_eos centres and scales
-    # first; this is the difference that makes.
-    phase = grueneisen_phase("poly", gamma=2.0)
-    volumes, energies = phase.sampled_volumes, phase.helmholtz_free_energies(900.0)
-    scaled = np.abs(energies - phase._fit(900.0).curve(volumes)).max()
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")  # the raw fit warns about its own conditioning
-        raw = np.abs(energies - np.asarray(phase.eos.fit(volumes, energies)(volumes))).max()
-    assert scaled < raw
-
-
 def test_default_eos_parameter_count_is_capped_by_the_volumes():
     # a polynomial through as many points as it has coefficients interpolates exactly and
     # its minimum stops meaning anything, so PolyFit(8) is not used on five volumes

@@ -163,12 +163,20 @@ Every phase obeys a scalar-in/scalar-out, shape-preserving contract;
 
 - `basic.py`: `Interpolator` (factory, `fit(x, y) → Interpolation`) and `Interpolation` (callable fitted curve with `deriv() → Interpolation`);
   type-only subclasses `TemperatureInterpolator` / `ConcentrationInterpolator`.
-  `deriv()` is analytic for `PolyFit` (`PolynomialInterpolation`, `coefficients` in ascending order), `SGTE` (`SGTEInterpolation`) and `RedlichKister` (`RedlichKisterInterpolation`);
+  `deriv()` is analytic for `PolyFit` (`PolynomialInterpolation`), `SGTE` (`SGTEInterpolation`) and `RedlichKister` (`RedlichKisterInterpolation`);
   everything else is closure-backed (`_CallableInterpolation`) and falls back to `NumericalDerivative`.
   Closure fits pickle with dill and cloudpickle, not plain `pickle`;
   phases pickle plainly because their cached fits are not part of their state.
   Also `SplineFit` (wraps `UnivariateSpline`, `smoothing=0` interpolates, `degree` clamped to `len(x)-1`), `StitchedFit` (sorts its input, `edge` clamped), `G_calphad`, `_scalarize`.
   `RedlichKister.fit` is one `numpy.linalg.lstsq` on the mixing basis (under-determined → minimum norm, terminals only → the chord).
+  Fits do not depend on the units of `x` and `y` (`tests/unit/interpolate/test_units.py`, `benchmarks/fit_units.py`);
+  a fitter that raises its input to powers or solves with an absolute tolerance normalises inside `fit`.
+  `PolyFit` solves its ridge regression with `x` mapped onto `[-1, 1]` and `y` centred with unit spread, so `regularizer_strength` is relative;
+  `PolynomialInterpolation` keeps the polynomial in that coordinate (`shift`, `scale`) and gives `coefficients` (ascending),
+  `poly` and `roots()` in `x`, expanded on demand — evaluate the interpolation, not the expansion, where `x` is far from zero.
+  `SGTE.fit` is one `numpy.linalg.lstsq` on the columns of `G_calphad` scaled to unit norm, with the mean of `y` taken out;
+  its parameters stay those of `G_calphad` in the given temperature unit.
+  `SoftplusFit` standardises `x` and `y`, but its `f_scale` is a residual size in the units of `y`, so with a robust `loss` (the default) a rescaled `y` is a different fit.
   `"auto"` parameter counts (`PolyFit.nparam`, `SGTE.nparam`, `RedlichKister.nparam`, `CalphadSurface2DInterpolator.num_coeffs`/`coeff_poly_order`) go through one selection: leave-one-out errors of every candidate count (`_loo_errors`, closed form from one QR of a Chebyshev or Legendre basis on the sampled interval), then `_select_nparam` takes the smallest count within one standard error of the best;
   candidates stop at `_AUTO_MAX_NPARAM = 10` and below the number of distinct samples, and the fit is then the fixed-count one;
   `PolyFit(enforce_curvature=True)` fits concave via the `polyfit` package (the `constraints` extra), and without it warns and falls back to the unconstrained fit — a soft gate, not an `ImportAlarm`.

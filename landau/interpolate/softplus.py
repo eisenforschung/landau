@@ -130,7 +130,7 @@ class SoftplusFit(ConcentrationInterpolator, TemperatureInterpolator):
     """Maximum number of function evaluations for the local fit."""
     f_scale: float = 1.0
     """Soft margin between inlier and outlier residuals for the robust loss
-    (see :func:`scipy.optimize.least_squares`).  Larger values weaken the
+    (see :func:`scipy.optimize.least_squares`), in the units of ``y``.  Larger values weaken the
     influence of the robust loss — at the limit it behaves quadratically over
     the full residual range, equivalent to ``loss='linear'``.  Has no effect
     when ``loss='linear'``."""
@@ -162,12 +162,15 @@ class SoftplusFit(ConcentrationInterpolator, TemperatureInterpolator):
         scale = float(x.std()) if x.std() > 0 else 1.0
         xn = (x - shift) / scale
         n = self.n_softplus
+        # amplitudes and offset of order one, like the slopes and knees they are solved with;
+        # f_scale stays in the units of y
+        yn, y_shift, y_scale = _standardize(y)
 
-        p0, lo, hi = self._seed(xn, y)
-        popt = _fit_softplus(xn, y, p0, (lo, hi),
-                             loss=self.loss, f_scale=self.f_scale, max_nfev=self.max_nfev).x
+        p0, lo, hi = self._seed(xn, yn)
+        popt = _fit_softplus(xn, yn, p0, (lo, hi),
+                             loss=self.loss, f_scale=self.f_scale / y_scale, max_nfev=self.max_nfev).x
         return _CallableInterpolation(
-            lambda x_new: _terms((np.asarray(x_new, float) - shift) / scale, *_split(popt, n))
+            lambda x_new: y_shift + y_scale * _terms((np.asarray(x_new, float) - shift) / scale, *_split(popt, n))
         )
 
 
