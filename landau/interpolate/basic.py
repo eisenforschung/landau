@@ -6,8 +6,7 @@ import warnings
 
 import numpy as np
 import numpy.typing as npt
-import scipy.optimize as so
-from numpy.polynomial import chebyshev, legendre
+from numpy.polynomial import chebyshev, legendre, polynomial
 from scipy.interpolate import UnivariateSpline
 from scipy.special import xlogy
 try:
@@ -16,7 +15,7 @@ except ImportError:
     polyfit = None
 
 from scipy.constants import Boltzmann, eV
-from sklearn.preprocessing import PolynomialFeatures
+from sklearn.preprocessing import PolynomialFeatures, StandardScaler
 from sklearn.pipeline import make_pipeline
 from sklearn.linear_model import Ridge, LinearRegression
 from scipy.optimize import least_squares
@@ -114,6 +113,20 @@ def _unit_interval(x):
     return (2.0 * x - lo - hi) / (hi - lo)
 
 
+def _standardize(x):
+    """Centre ``x`` on its mean and scale by its standard deviation.
+
+    Returns the standardised array with the ``(shift, scale)`` that reproduce the transform
+    on a later input.  :class:`~sklearn.preprocessing.StandardScaler` does the work, so a
+    constant input maps to zeros with a unit scale.  Fitters standardise what they raise to
+    powers or solve for with absolute tolerances: raw ``T`` (``T**4 ~ 1e12`` over
+    400-1600 K) or raw ``1/T`` (``[6e-4, 2.5e-3]``) span many decades.
+    """
+    scaler = StandardScaler()
+    scaled = scaler.fit_transform(np.asarray(x, dtype=float).reshape(-1, 1)).ravel()
+    return scaled, float(scaler.mean_[0]), float(scaler.scale_[0])
+
+
 class Interpolation(ABC):
     """A fitted 1-D interpolation ``f(x)``.
 
@@ -173,25 +186,45 @@ class _CallableInterpolation(Interpolation):
 class PolynomialInterpolation(Interpolation):
     """A polynomial fit with an analytic (polynomial) derivative.
 
-    Wraps a :class:`numpy.poly1d` so the poly1d representation (and its
-    descending-power coefficient order) stays an implementation detail;
-    :attr:`coefficients` exposes them in ascending power order.
+    Wraps a :class:`numpy.polynomial.Polynomial`, whose ``domain`` and ``window`` let
+    :class:`PolyFit` keep the coefficients in the standardised coordinate it fits in:
+    powers of a temperature in kelvin, or of any ``x`` far from zero compared to its range,
+    cancel to rounding error where powers of that coordinate do not.  A
+    :class:`numpy.poly1d` is accepted too.  :attr:`coefficients`, :attr:`poly` and
+    :meth:`roots` are in ``x``.
     """
 
-    def __init__(self, poly: np.poly1d):
-        self.poly = poly
+    def __init__(self, poly: np.poly1d | polynomial.Polynomial):
+        if isinstance(poly, np.poly1d):
+            poly = polynomial.Polynomial(poly.coeffs[::-1])
+        self.polynomial = poly
 
     @property
     def coefficients(self) -> np.ndarray:
-        """Coefficients in ascending power order: ``c0 + c1*x + c2*x**2 + ...``."""
-        return self.poly.coeffs[::-1]
+        """Coefficients in ascending power order: ``c0 + c1*x + c2*x**2 + ...``.
+
+        Expanded from the fitted coordinate, so for inspection and export; evaluate the
+        interpolation itself rather than these where ``x`` is far from zero."""
+        out = np.zeros(len(self.polynomial.coef))
+        expanded = self.polynomial.convert().coef
+        out[: len(expanded)] = expanded
+        return out
+
+    @property
+    def poly(self) -> np.poly1d:
+        """The polynomial in ``x`` as a :class:`numpy.poly1d`, built from :attr:`coefficients`."""
+        return np.poly1d(self.coefficients[::-1])
+
+    def roots(self) -> np.ndarray:
+        """The roots of the polynomial, complex ones included."""
+        return self.polynomial.roots()
 
     def __call__(self, x: npt.ArrayLike) -> np.ndarray | float:
-        return self.poly(x)
+        return self.polynomial(x)
 
     def deriv(self) -> "Interpolation":
         """The exact derivative polynomial."""
-        return PolynomialInterpolation(self.poly.deriv())
+        return PolynomialInterpolation(self.polynomial.deriv())
 
 
 class Interpolator(ABC):
@@ -265,7 +298,11 @@ class PolyFit(TemperatureInterpolator, ConcentrationInterpolator):
     errors come from a Chebyshev basis on the sampled interval, so the pick does not depend
     on the units of ``x`` or ``y``; the fit itself is then the one of that fixed count."""
     regularizer_strength: float = 1e-8
-    """Strength of L2-norm regularization."""
+    """Strength of L2-norm regularization.
+
+    Applied to the coefficients of the standardised problem the fit solves -- ``x`` and
+    ``y`` each centred and divided by their standard deviation -- so it means the same
+    whatever the units of ``x`` and ``y``."""
     enforce_curvature: bool = False
     """Ensure that the interpolation has negative curvature as expected for thermodynamic potentials."""
 
@@ -276,12 +313,15 @@ class PolyFit(TemperatureInterpolator, ConcentrationInterpolator):
         return _select_nparam(_loo_errors(chebyshev.chebvander(_unit_interval(x), n - 1), y), _loo_tolerance(y))
 
     def fit(self, x, y):
-        x = np.asarray(x)
-        y = np.asarray(y)
+        x = np.asarray(x, dtype=float)
+        y = np.asarray(y, dtype=float)
         if self.nparam == "auto":
-            nparam = self._auto_nparam(x.astype(float), y.astype(float))
+            nparam = self._auto_nparam(x, y)
         else:
             nparam = self.nparam
+        u, shift, scale = _standardize(x)
+        v, offset, spread = _standardize(y)
+        u = u.reshape(-1, 1)
         if not self.enforce_curvature or polyfit is None:
             if self.enforce_curvature:
                 warnings.warn("enforce_curvature=True is only supported when the `polyfit` package from PyPI is installed. "
@@ -290,17 +330,23 @@ class PolyFit(TemperatureInterpolator, ConcentrationInterpolator):
                     PolynomialFeatures(nparam - 1),
                     Ridge(self.regularizer_strength, fit_intercept=False)
             )
-            reg.fit(x.reshape(-1, 1), y)
-            coef = reg.steps[-1][1].coef_[::-1]
+            reg.fit(u, v)
+            coef = reg.steps[-1][1].coef_
         else:
+            # standardising x and y keeps concave concave
             reg = polyfit.PolynomRegressor(
                     nparam, lam=self.regularizer_strength
             ).fit(
-                    x.reshape(-1, 1), y,
+                    u, v,
                     constraints={0: polyfit.Constraints(curvature="concave")}
             )
-            coef = reg.coeffs_[::-1]
-        return PolynomialInterpolation(np.poly1d(coef))
+            coef = reg.coeffs_
+        # ascending powers of the standardised coordinate, back in the units of y
+        coef = np.asarray(coef, dtype=float) * spread
+        coef[0] += offset
+        return PolynomialInterpolation(
+            polynomial.Polynomial(coef, domain=[shift - scale, shift + scale], window=[-1.0, 1.0])
+        )
 
 
 @dataclass(frozen=True, eq=True)
@@ -364,11 +410,19 @@ class SGTE(TemperatureInterpolator):
         return _select_nparam(_loo_errors(basis, y)[:, 1:], _loo_tolerance(y), first=2)
 
     def fit(self, x, y):
+        x = np.asarray(x, dtype=float)
+        y = np.asarray(y, dtype=float)
         nparam = self.nparam
         if nparam == "auto":
-            nparam = self._auto_nparam(np.asarray(x, dtype=float), np.asarray(y, dtype=float))
-        parameters, *_ = so.curve_fit(G_calphad, x, y, p0=[0] * nparam)
-        return SGTEInterpolation(tuple(parameters))
+            nparam = self._auto_nparam(x, y)
+        # linear in its parameters: least squares on the columns of G_calphad.  T ln T ties
+        # the model to the zero of temperature, so the columns are scaled, not T itself
+        columns = StandardScaler(with_mean=False)
+        basis = columns.fit_transform(np.column_stack([xlogy(x, x)] + [x**i for i in range(nparam - 1)]))
+        v, offset, spread = _standardize(y)
+        parameters = np.linalg.lstsq(basis, v, rcond=None)[0] * spread / columns.scale_
+        parameters[1] += offset
+        return SGTEInterpolation(tuple(float(p) for p in parameters))
 
 
 @dataclass(frozen=True)

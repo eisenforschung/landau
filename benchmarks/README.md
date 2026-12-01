@@ -32,6 +32,17 @@ on the unit interval and in kelvin.  A second table carries the selected
 count into the fit and compares it with a Chebyshev least-squares fit of the
 same count.
 
+## `fit_units.py`
+
+```bash
+python benchmarks/fit_units.py
+```
+
+Whether each 1-D fit is the same fit when `x` and `y` are given in other units
+(kelvin, a narrow window far from zero, volumes, J/mol, an energy offset), as
+the deviation between the two on a dense grid, and how often the default
+`SoftplusFit` recovers a two-term curve with `y` in three units.
+
 ## `bench_fast_interpolating_phase.py`
 
 ```bash

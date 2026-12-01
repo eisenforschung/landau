@@ -107,11 +107,10 @@ class _FittedEos:
 def _fit_interpolator_eos(interpolator, volumes, energies):
     """Fit ``F(V)`` with one of landau's interpolators and locate its minimum exactly.
 
-    The fit runs in a centred, scaled volume coordinate.  Raw volumes are around 12
-    cubic Angstrom, so a degree-seven design matrix in them is conditioned at about
-    1e-25 and the coefficients that come back are numerical noise even where the fitted
-    values look reasonable; centring and scaling is the same fix ``_rescale_T`` and
-    ``_standardize`` apply elsewhere in landau.
+    The fit runs in a centred, scaled volume coordinate, so that an interpolator which
+    does not normalise its input itself is not handed raw volumes: they are around 12
+    cubic Angstrom, and a degree-seven design matrix in them is conditioned at about
+    1e-25.
 
     A polynomial has no useful behaviour outside its data -- it leaves through whichever
     end its leading term points -- so the minimum is looked for strictly inside, and the
@@ -149,9 +148,9 @@ def _stationary_points(derivative, mid, span):
     Exact for a polynomial derivative; otherwise a sign-change scan over the fitted range,
     which is all a numerically differentiated interpolation can support.
     """
-    poly = getattr(derivative, "poly", None)
-    if poly is not None:
-        return [r.real * span + mid for r in np.roots(poly) if abs(r.imag) < 1e-9]
+    roots = getattr(derivative, "roots", None)
+    if roots is not None:
+        return [r.real * span + mid for r in roots() if abs(r.imag) < 1e-9]
     u = np.linspace(-0.5, 0.5, 257)
     d = np.asarray(derivative(u))
     crossings = np.flatnonzero(np.sign(d[:-1]) * np.sign(d[1:]) < 0)
