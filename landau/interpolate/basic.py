@@ -186,40 +186,28 @@ class _CallableInterpolation(Interpolation):
 class PolynomialInterpolation(Interpolation):
     """A polynomial fit with an analytic (polynomial) derivative.
 
-    Constructed from a :class:`numpy.poly1d` in the coordinate ``(x - shift) / scale``,
-    which :class:`PolyFit` sets to the standardised samples: powers of a temperature in
-    kelvin, or of any ``x`` far from zero compared to its range, cancel to rounding error
-    where powers of the scaled coordinate do not.  The coordinate is an implementation
-    detail; :attr:`coefficients`, :attr:`poly` and :meth:`roots` are in ``x``.
+    Wraps a :class:`numpy.polynomial.Polynomial`, whose ``domain`` and ``window`` let
+    :class:`PolyFit` keep the coefficients in the standardised coordinate it fits in:
+    powers of a temperature in kelvin, or of any ``x`` far from zero compared to its range,
+    cancel to rounding error where powers of that coordinate do not.  A
+    :class:`numpy.poly1d` is accepted too.  :attr:`coefficients`, :attr:`poly` and
+    :meth:`roots` are in ``x``.
     """
 
-    def __init__(self, poly: np.poly1d, shift: float = 0.0, scale: float = 1.0):
-        self._set(poly.coeffs[::-1], shift, scale)
-
-    def _set(self, scaled_coefficients, shift, scale):
-        self._scaled_coefficients = np.array(scaled_coefficients, dtype=float, ndmin=1)
-        self.shift = float(shift)
-        self.scale = float(scale)
-        return self
-
-    @classmethod
-    def _from_scaled(cls, scaled_coefficients, shift, scale) -> "PolynomialInterpolation":
-        """From ascending coefficients in ``(x - shift) / scale``; unlike a poly1d, vanishing leading ones are kept."""
-        return cls.__new__(cls)._set(scaled_coefficients, shift, scale)
+    def __init__(self, poly: np.poly1d | polynomial.Polynomial):
+        if isinstance(poly, np.poly1d):
+            poly = polynomial.Polynomial(poly.coeffs[::-1])
+        self.polynomial = poly
 
     @property
     def coefficients(self) -> np.ndarray:
         """Coefficients in ascending power order: ``c0 + c1*x + c2*x**2 + ...``.
 
-        Expanded from the scaled coordinate, so for inspection and export; evaluate the
+        Expanded from the fitted coordinate, so for inspection and export; evaluate the
         interpolation itself rather than these where ``x`` is far from zero."""
-        if self.shift == 0.0 and self.scale == 1.0:
-            return self._scaled_coefficients.copy()
-        out = np.zeros_like(self._scaled_coefficients)
-        power = np.ones(1)  # ascending coefficients of ((x - shift) / scale)**k
-        for k, c in enumerate(self._scaled_coefficients):
-            out[: k + 1] += c * power
-            power = np.convolve(power, [-self.shift / self.scale, 1.0 / self.scale])
+        out = np.zeros(len(self.polynomial.coef))
+        expanded = self.polynomial.convert().coef
+        out[: len(expanded)] = expanded
         return out
 
     @property
@@ -229,14 +217,14 @@ class PolynomialInterpolation(Interpolation):
 
     def roots(self) -> np.ndarray:
         """The roots of the polynomial, complex ones included."""
-        return polynomial.polyroots(self._scaled_coefficients) * self.scale + self.shift
+        return self.polynomial.roots()
 
     def __call__(self, x: npt.ArrayLike) -> np.ndarray | float:
-        return polynomial.polyval((np.asarray(x) - self.shift) / self.scale, self._scaled_coefficients)
+        return self.polynomial(x)
 
     def deriv(self) -> "Interpolation":
         """The exact derivative polynomial."""
-        return self._from_scaled(polynomial.polyder(self._scaled_coefficients) / self.scale, self.shift, self.scale)
+        return PolynomialInterpolation(self.polynomial.deriv())
 
 
 class Interpolator(ABC):
@@ -353,10 +341,12 @@ class PolyFit(TemperatureInterpolator, ConcentrationInterpolator):
                     constraints={0: polyfit.Constraints(curvature="concave")}
             )
             coef = reg.coeffs_
-        # ascending powers of the scaled coordinate, back in the units of y
+        # ascending powers of the standardised coordinate, back in the units of y
         coef = np.asarray(coef, dtype=float) * spread
         coef[0] += offset
-        return PolynomialInterpolation._from_scaled(coef, shift, scale)
+        return PolynomialInterpolation(
+            polynomial.Polynomial(coef, domain=[shift - scale, shift + scale], window=[-1.0, 1.0])
+        )
 
 
 @dataclass(frozen=True, eq=True)

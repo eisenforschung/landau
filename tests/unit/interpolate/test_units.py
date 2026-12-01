@@ -10,7 +10,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 from hypothesis.extra.numpy import arrays
-from numpy.polynomial import chebyshev
+from numpy.polynomial import Polynomial, chebyshev
 
 from landau.interpolate import (
     SGTE,
@@ -131,6 +131,13 @@ def test_polyfit_reaches_least_squares_accuracy_on_a_narrow_window_far_from_zero
         assert error < 2.0 * np.abs(least_squares(dense) - einstein(dense)).max()
 
 
+def _scaled(coefficients, shift, scale):
+    """The polynomial with ascending ``coefficients`` in ``(x - shift) / scale``."""
+    return PolynomialInterpolation(
+        Polynomial(coefficients, domain=[shift - scale, shift + scale], window=[-1.0, 1.0])
+    )
+
+
 @settings(deadline=None)
 @given(
     scaled=arrays(float, st.integers(1, 6), elements=st.floats(-1.0, 1.0)),
@@ -139,7 +146,7 @@ def test_polyfit_reaches_least_squares_accuracy_on_a_narrow_window_far_from_zero
 )
 def test_scaled_polynomial_agrees_with_its_expansion_in_x(scaled, shift, scale):
     """``coefficients``, ``poly``, ``deriv`` and the call describe one polynomial in ``x``."""
-    p = PolynomialInterpolation._from_scaled(scaled, shift, scale)
+    p = _scaled(scaled, shift, scale)
     x = shift + scale * np.linspace(-1.0, 1.0, 7)
     expected = np.polynomial.polynomial.polyval((x - shift) / scale, scaled)
     np.testing.assert_allclose(p(x), expected, atol=1e-12)
@@ -156,7 +163,7 @@ def test_scaled_polynomial_agrees_with_its_expansion_in_x(scaled, shift, scale):
 def test_roots_are_in_x():
     # (u - 0.5) * (u + 0.25) * (u**2 + 1) in u = (x - 1050) / 50
     scaled = np.polynomial.polynomial.polyfromroots([0.5, -0.25, 1j, -1j]).real
-    roots = PolynomialInterpolation._from_scaled(scaled, 1050.0, 50.0).roots()
+    roots = _scaled(scaled, 1050.0, 50.0).roots()
     real = np.sort(roots[np.abs(roots.imag) < 1e-9].real)
     np.testing.assert_allclose(real, [1037.5, 1075.0], atol=1e-9)
     assert np.count_nonzero(np.abs(roots.imag) > 1.0) == 2
@@ -164,7 +171,6 @@ def test_roots_are_in_x():
 
 def test_poly1d_constructor_is_the_unscaled_polynomial():
     p = PolynomialInterpolation(np.poly1d([2.0, 3.0, 1.0]))
-    assert (p.shift, p.scale) == (0.0, 1.0)
     np.testing.assert_array_equal(p.coefficients, [1.0, 3.0, 2.0])
     np.testing.assert_array_equal(p.poly.coeffs, [2.0, 3.0, 1.0])
     np.testing.assert_allclose(np.sort(p.roots()), [-1.0, -0.5], atol=1e-12)

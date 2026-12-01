@@ -172,7 +172,7 @@ Every phase obeys a scalar-in/scalar-out, shape-preserving contract;
   Fits do not depend on the units of `x` and `y` (`tests/unit/interpolate/test_units.py`, `benchmarks/fit_units.py`);
   a fitter that raises its input to powers or solves with an absolute tolerance standardises inside `fit`, through `_standardize` (sklearn's `StandardScaler`, returning the array with its shift and scale).
   `PolyFit` solves its ridge regression on standardised `x` and `y`, so `regularizer_strength` is relative;
-  `PolynomialInterpolation` keeps the polynomial in that coordinate (`shift`, `scale`) and gives `coefficients` (ascending),
+  `PolynomialInterpolation` wraps a `numpy.polynomial.Polynomial` whose `domain`/`window` keep the coefficients in that coordinate, and gives `coefficients` (ascending),
   `poly` and `roots()` in `x`, expanded on demand — evaluate the interpolation, not the expansion, where `x` is far from zero.
   `SGTE.fit` is one `numpy.linalg.lstsq` on the columns of `G_calphad`, each scaled by `StandardScaler(with_mean=False)` — `T ln T` ties the model to `T = 0`, so `T` itself is not shifted — against standardised `y`;
   its parameters stay those of `G_calphad` in the given temperature unit.
