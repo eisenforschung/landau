@@ -40,6 +40,9 @@ CASES = {
     "StitchedFit in T": (StitchedFit(), T, F_T),
     "SoftplusFit in c": (SoftplusFit(), C, F_C),
     "RedlichKister(3) in c": (RedlichKister(3), C, F_C),
+    "PolyFit('auto') in T": (PolyFit("auto"), T, F_T),
+    "SGTE('auto') in T": (SGTE("auto"), T, F_T),
+    "RedlichKister('auto') in c": (RedlichKister("auto"), C, F_C),
 }
 
 @pytest.fixture(scope="module")

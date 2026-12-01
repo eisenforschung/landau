@@ -19,6 +19,19 @@ don't apply to a case (e.g. `RedlichKister` on a temperature axis)
 are caught and reported as skipped rather than aborting the run.
 Add cases by editing `case_*` factories.
 
+## `auto_nparam.py`
+
+```bash
+python benchmarks/auto_nparam.py
+```
+
+How often `PolyFit("auto")` returns the parameter count a noisy polynomial
+was made with, against the smallest leave-one-out error without the
+one-standard-error rule and against an L1 pre-fit on raw monomials, with `x`
+on the unit interval and in kelvin.  A second table carries the selected
+count into the fit and compares it with a Chebyshev least-squares fit of the
+same count.
+
 ## `bench_fast_interpolating_phase.py`
 
 ```bash

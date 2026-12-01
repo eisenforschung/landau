@@ -18,9 +18,9 @@ def test_PolyFit_fixed():
 def test_PolyFit_auto():
     x = np.linspace(0, 1, 10)
     y = 2 * x**2 + 3 * x + 1
-    pf_auto = PolyFit(nparam="auto")
-    fit_auto = pf_auto.fit(x, y)
-    assert np.allclose(fit_auto(x), y, atol=1e-5)
+    fit_auto = PolyFit(nparam="auto").fit(x, y)
+    # a parabola is three parameters, and the fit is the fixed-count one
+    assert np.array_equal(fit_auto.coefficients, PolyFit(nparam=3).fit(x, y).coefficients)
 
 def _convex_samples():
     """Convex data: the unconstrained fit reproduces it, a concave one cannot."""

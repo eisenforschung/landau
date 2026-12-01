@@ -7,7 +7,9 @@ import warnings
 import numpy as np
 import numpy.typing as npt
 import scipy.optimize as so
+from numpy.polynomial import chebyshev, legendre
 from scipy.interpolate import UnivariateSpline
+from scipy.special import xlogy
 try:
     import polyfit
 except ImportError:
@@ -16,7 +18,7 @@ except ImportError:
 from scipy.constants import Boltzmann, eV
 from sklearn.preprocessing import PolynomialFeatures
 from sklearn.pipeline import make_pipeline
-from sklearn.linear_model import Ridge, Lasso, LinearRegression
+from sklearn.linear_model import Ridge, LinearRegression
 from scipy.optimize import least_squares
 
 kB = Boltzmann / eV
@@ -42,6 +44,74 @@ def G_calphad(T, pl, *p):
     if T_arr.ndim == 0:
         return g.item()
     return g
+
+
+_AUTO_MAX_NPARAM = 10
+"""Largest parameter count ``"auto"`` considers."""
+_AUTO_RTOL = float(np.sqrt(np.finfo(float).eps))
+"""Leave-one-out errors below this fraction of the spread of the data count as zero."""
+
+
+def _loo_errors(basis, y):
+    """Leave-one-out errors of every leading-column least-squares fit on ``basis``.
+
+    Column ``k`` holds, per sample, the error of predicting that sample from a fit of the
+    first ``k + 1`` columns of ``basis`` to all the other samples.  No fit is repeated: for
+    a linear model the error is the ordinary residual over one minus the sample's leverage,
+    and both accumulate column by column over one QR factorisation, whose orthonormal
+    columns span the same nested models as ``basis`` whatever its conditioning.  A sample
+    a model reproduces by construction (leverage one) cannot be predicted from the others;
+    its error is infinite.
+    """
+    q, _ = np.linalg.qr(basis)
+    residual = y[:, None] - np.cumsum(q * (q.T @ y), axis=1)
+    leverage = np.cumsum(q**2, axis=1)
+    return np.divide(
+        residual, 1.0 - leverage, out=np.full_like(residual, np.inf), where=leverage < 1.0 - _AUTO_RTOL
+    )
+
+
+def _loo_tolerance(y, magnitude=None):
+    """The leave-one-out error below which models cannot be told apart on ``y``.
+
+    ``_AUTO_RTOL`` of the spread of ``y``, plus the rounding of values as large as
+    ``magnitude`` (``y`` itself unless it was derived from something larger).
+    """
+    y = np.asarray(y, dtype=float)
+    if y.size == 0:
+        return 0.0
+    magnitude = y if magnitude is None else np.asarray(magnitude, dtype=float)
+    return _AUTO_RTOL * np.std(y) + y.size * np.finfo(float).eps * np.abs(magnitude).max()
+
+
+def _select_nparam(loo, tolerance, first=1):
+    """Parameter count picked from leave-one-out errors by the one-standard-error rule.
+
+    Column ``k`` of ``loo`` belongs to the model with ``first + k`` parameters.  Picks the
+    smallest model whose mean squared leave-one-out error is within one standard error of
+    the smallest one found, or below ``tolerance**2``; ``first`` when ``loo`` has no
+    usable column.
+    """
+    squared = np.square(loo)
+    if squared.size == 0:
+        return first
+    score = squared.mean(axis=0)
+    best = int(np.argmin(score))
+    if not np.isfinite(score[best]):
+        return first
+    stderr = squared[:, best].std(ddof=1) / np.sqrt(len(squared)) if len(squared) > 1 else 0.0
+    return first + int(np.argmax(score <= max(score[best] + stderr, tolerance**2)))
+
+
+def _auto_max_nparam(x):
+    """Largest count ``"auto"`` may pick on samples at ``x``: one residual degree of freedom is kept."""
+    return min(_AUTO_MAX_NPARAM, np.unique(x).size - 1)
+
+
+def _unit_interval(x):
+    """``x`` mapped affinely onto ``[-1, 1]``."""
+    lo, hi = np.min(x), np.max(x)
+    return (2.0 * x - lo - hi) / (hi - lo)
 
 
 class Interpolation(ABC):
@@ -188,22 +258,28 @@ class SurfaceInterpolator(ABC):
 @dataclass(frozen=True, eq=True)
 class PolyFit(TemperatureInterpolator, ConcentrationInterpolator):
     nparam: int | Literal["auto"]
-    """Number of parameters, if "auto" fit a 10 parameter polynomial under L1 and discard parameters <1e-10, then refit."""
+    """Number of parameters.
+
+    ``"auto"`` picks the smallest count, up to ten and always fewer than there are distinct
+    samples, whose leave-one-out error is within one standard error of the best one.  The
+    errors come from a Chebyshev basis on the sampled interval, so the pick does not depend
+    on the units of ``x`` or ``y``; the fit itself is then the one of that fixed count."""
     regularizer_strength: float = 1e-8
     """Strength of L2-norm regularization."""
     enforce_curvature: bool = False
     """Ensure that the interpolation has negative curvature as expected for thermodynamic potentials."""
 
+    def _auto_nparam(self, x, y):
+        n = _auto_max_nparam(x)
+        if n < 1:
+            return 1
+        return _select_nparam(_loo_errors(chebyshev.chebvander(_unit_interval(x), n - 1), y), _loo_tolerance(y))
+
     def fit(self, x, y):
         x = np.asarray(x)
         y = np.asarray(y)
         if self.nparam == "auto":
-            reg = make_pipeline(
-                    PolynomialFeatures(10),
-                    Lasso(self.regularizer_strength, fit_intercept=False)
-            )
-            reg.fit(x.reshape(-1, 1), y)
-            nparam = sum(abs(reg.steps[-1][1].coef_) > 1e-10)
+            nparam = self._auto_nparam(x.astype(float), y.astype(float))
         else:
             nparam = self.nparam
         if not self.enforce_curvature or polyfit is None:
@@ -271,13 +347,27 @@ class SplineFit(ConcentrationInterpolator):
 
 @dataclass(frozen=True, eq=True)
 class SGTE(TemperatureInterpolator):
-    nparam: int
+    nparam: int | Literal["auto"]
+    """Number of parameters: the ``T ln T`` term plus a polynomial with ``nparam - 1`` coefficients.
+
+    ``"auto"`` picks the count, from two up, the way :class:`PolyFit` does."""
 
     def __post_init__(self):
-        assert self.nparam > 1, "Must fit at least two parameters!"
+        assert self.nparam == "auto" or self.nparam > 1, "Must fit at least two parameters!"
+
+    def _auto_nparam(self, x, y):
+        n = _auto_max_nparam(x)
+        if n < 2:
+            return 2
+        # polynomials in T of one degree span the same space in any affine coordinate
+        basis = np.column_stack([xlogy(x, x), chebyshev.chebvander(_unit_interval(x), n - 2)])
+        return _select_nparam(_loo_errors(basis, y)[:, 1:], _loo_tolerance(y), first=2)
 
     def fit(self, x, y):
-        parameters, *_ = so.curve_fit(G_calphad, x, y, p0=[0] * self.nparam)
+        nparam = self.nparam
+        if nparam == "auto":
+            nparam = self._auto_nparam(np.asarray(x, dtype=float), np.asarray(y, dtype=float))
+        parameters, *_ = so.curve_fit(G_calphad, x, y, p0=[0] * nparam)
         return SGTEInterpolation(tuple(parameters))
 
 
@@ -303,6 +393,25 @@ class SGTEInterpolation(Interpolation):
         return _CallableInterpolation(dG)
 
 
+def _redlich_kister_loo(c, f):
+    """Leave-one-out errors of the Redlich-Kister fits to one isotherm, and its mixing part.
+
+    The errors are those of the interior samples; the terminals fix the chord and carry no
+    mixing term.  Column ``k`` belongs to ``k + 1`` parameters.
+    """
+    order = np.argsort(c)
+    c = np.asarray(c, dtype=float)[order]
+    f = np.asarray(f, dtype=float)[order]
+    mixing = (f - f[0] - (f[-1] - f[0]) * c)[1:-1]
+    c = c[1:-1]
+    n = _auto_max_nparam(c)
+    if n < 1:
+        return np.empty((c.size, 0)), mixing
+    # Legendre polynomials in 2c - 1 span the same nested models as its powers
+    basis = (c * (1 - c))[:, None] * legendre.legvander(2 * c - 1, n - 1)
+    return _loo_errors(basis, mixing), mixing
+
+
 @dataclass(frozen=True, eq=True)
 class RedlichKister(ConcentrationInterpolator):
     """
@@ -310,10 +419,14 @@ class RedlichKister(ConcentrationInterpolator):
     ideal configuration entropy.
     """
 
-    nparam: int
+    nparam: int | Literal["auto"]
+    """Number of interaction parameters.
+
+    ``"auto"`` picks the count the way :class:`PolyFit` does, from the leave-one-out errors
+    of the samples between the terminals."""
 
     def __post_init__(self):
-        assert self.nparam > 0, "Must fit at least one parameter!"
+        assert self.nparam == "auto" or self.nparam > 0, "Must fit at least one parameter!"
 
     def fit(self, c, f):
         """
@@ -324,10 +437,15 @@ class RedlichKister(ConcentrationInterpolator):
         f = f[I]
         c = c[I]
         assert np.isclose(c[0], 0) and np.isclose(c[-1], 1), "Must include terminals when fitting Redlich-Kister!"
+        if self.nparam == "auto":
+            loo, mixing = _redlich_kister_loo(c, f)
+            nparam = _select_nparam(loo, _loo_tolerance(mixing, f))
+        else:
+            nparam = self.nparam
         f0 = f[0]
         df = f[-1] - f[0]
         f -= f0 + df * c
-        nparam = min(self.nparam, len(c) - 2)
+        nparam = min(nparam, len(c) - 2)
         basis = (c * (1 - c))[:, None] * np.vander(2 * c - 1, nparam, increasing=True)
         rk_parameters = np.linalg.lstsq(basis, f, rcond=None)[0]
         return RedlichKisterInterpolation(df, f0, rk_parameters)
@@ -441,16 +559,21 @@ class CalphadSurface2DInterpolator(SurfaceInterpolator):
     Requires terminal concentrations at c=0 and c=1 in the training data.
     """
 
-    num_coeffs: int = 5
-    """Number of Redlich-Kister interaction coefficients L_0..L_{n-1}."""
+    num_coeffs: int | Literal["auto"] = 5
+    """Number of Redlich-Kister interaction coefficients L_0..L_{n-1}.
+
+    ``"auto"`` picks one count for all temperatures the way :class:`RedlichKister` does,
+    from the leave-one-out errors of every isotherm pooled."""
     terminal_sgte_order: int | None = None
     """SGTE order for the terminal free energies f0(T) and df(T).
 
     .. deprecated:: 1.13
         Pass ``terminal_interpolator=SGTE(order)`` instead.  Removed at 2.0.
     """
-    coeff_poly_order: int = 2
-    """Polynomial order in T for each interaction coefficient L_v(T)."""
+    coeff_poly_order: int | Literal["auto"] = 2
+    """Polynomial order in T for each interaction coefficient L_v(T).
+
+    ``"auto"`` fits each coefficient with ``PolyFit("auto")``, so the orders may differ."""
     terminal_interpolator: TemperatureInterpolator = _DEFAULT_TERMINAL_INTERPOLATOR
     """T-model for the terminal free energies ``f0(T)`` and ``df(T)``.
 
@@ -487,11 +610,20 @@ class CalphadSurface2DInterpolator(SurfaceInterpolator):
             )
 
         unique_T = np.unique(T)
-        rk = RedlichKister(self.num_coeffs)
+        isotherms = [(c[mask], f[mask]) for mask in (np.isclose(T, Ti) for Ti in unique_T)]
+        num_coeffs = self.num_coeffs
+        if num_coeffs == "auto":
+            loo, mixing = zip(*(_redlich_kister_loo(ci, fi) for ci, fi in isotherms))
+            # column k needs only the first k + 1 basis functions, so isotherms sampled at
+            # different numbers of concentrations pool over the counts they share
+            shared = min(errors.shape[1] for errors in loo)
+            num_coeffs = _select_nparam(
+                np.concatenate([errors[:, :shared] for errors in loo]),
+                _loo_tolerance(np.concatenate(mixing), f),
+            )
+        rk = RedlichKister(num_coeffs)
         f0s, dfs, Ls = [], [], []
-        for Ti in unique_T:
-            mask = np.isclose(T, Ti)
-            ci, fi = c[mask], f[mask]
+        for ci, fi in isotherms:
             interp = rk.fit(ci, fi)
             f0s.append(interp.f0)
             dfs.append(interp.df)
@@ -503,7 +635,7 @@ class CalphadSurface2DInterpolator(SurfaceInterpolator):
 
         f0_model = self.terminal_interpolator.fit(unique_T, f0s)
         df_model = self.terminal_interpolator.fit(unique_T, dfs)
-        poly = PolyFit(self.coeff_poly_order + 1)
+        poly = PolyFit("auto" if self.coeff_poly_order == "auto" else self.coeff_poly_order + 1)
         L_models = tuple(poly.fit(unique_T, Ls[:, v]) for v in range(Ls.shape[1]))
         return CalphadFittedSurface(f0_model, df_model, L_models)
 
