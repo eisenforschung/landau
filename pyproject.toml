@@ -45,12 +45,12 @@ dependencies = [
 
 [project.optional-dependencies]
 ase = ["ase>=3.21.0"]
-phonopy = ["phonopy>=3,<4.11"]
+phonopy = ["phonopy>=3,<4.12"]
 test = [
     "pytest>=9,<10",
     "hypothesis>=6.71,<7",
     "ase>=3.21.0",
-    "phonopy>=3,<4.11",
+    "phonopy>=3,<4.12",
     "dill>=0.3.8",
     "cloudpickle>=3",
 ]
