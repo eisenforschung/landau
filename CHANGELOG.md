@@ -3,6 +3,15 @@
 Notable changes to **landau.py**, newest first. Per-PR detail lives in the
 [GitHub releases](https://github.com/eisenforschung/landau/releases).
 
+## [1.20.1](https://github.com/eisenforschung/landau/compare/1.20.0...1.20.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **interpolate:** fit one Redlich-Kister count at every temperature of the Calphad surface ([#615](https://github.com/eisenforschung/landau/issues/615)) ([b50cd19](https://github.com/eisenforschung/landau/commit/b50cd191a149fcddad3d1039450a3ea8d17508a2))
+* **interpolate:** make fits independent of the units of x and y ([#614](https://github.com/eisenforschung/landau/issues/614)) ([3a9d2ea](https://github.com/eisenforschung/landau/commit/3a9d2ea6a1e00ecd673063e009de614968bfd920))
+* **refine:** extrapolate a terminal closure only from a nearby point ([#618](https://github.com/eisenforschung/landau/issues/618)) ([d51dd14](https://github.com/eisenforschung/landau/commit/d51dd1449180bc66d91902b06ffade33b2dfa5a3))
+
 ## [1.20.0](https://github.com/eisenforschung/landau/compare/1.19.1...1.20.0) (2026-12-01)
 
 
