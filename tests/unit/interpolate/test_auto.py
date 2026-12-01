@@ -260,6 +260,33 @@ def test_calphad_surface_auto_recovers_one_count_and_each_temperature_order():
     np.testing.assert_allclose(surface.slice_at(450.0).rk_parameters, [0.3 - 1e-4 * 450.0, -0.1], atol=1e-7)
 
 
+@pytest.mark.parametrize("num_coeffs", [3, 4, 5, 8])
+def test_calphad_surface_fits_one_count_to_isotherms_of_different_sizes(num_coeffs):
+    """A fixed count is capped once, by the sparsest isotherm, not per isotherm."""
+    # the 300 K isotherm has four samples between its terminals, the others nine
+    isotherms = {Ti: np.linspace(0.0, 1.0, 6 if Ti == 300.0 else 11) for Ti in np.linspace(300.0, 900.0, 5)}
+    T = np.concatenate([np.full(c.size, Ti) for Ti, c in isotherms.items()])
+    c = np.concatenate(list(isotherms.values()))
+    H = _redlich_kister(c, -3.0, 0.2, [0.3, -0.1, 0.05])
+    surface = CalphadSurface2DInterpolator(num_coeffs=num_coeffs).fit(T, c, H)
+    expected = np.zeros(min(num_coeffs, 4))
+    expected[:3] = [0.3, -0.1, 0.05]
+    for Ti in isotherms:
+        np.testing.assert_allclose(surface.slice_at(Ti).rk_parameters, expected, atol=1e-7)
+
+
+def test_calphad_surface_with_an_isotherm_of_terminals_only_is_the_chord_everywhere():
+    isotherms = {Ti: np.linspace(0.0, 1.0, 2 if Ti == 300.0 else 11) for Ti in np.linspace(300.0, 900.0, 5)}
+    T = np.concatenate([np.full(c.size, Ti) for Ti, c in isotherms.items()])
+    c = np.concatenate(list(isotherms.values()))
+    H = _redlich_kister(c, -3.0, 0.2, [0.3])
+    surface = CalphadSurface2DInterpolator().fit(T, c, H)
+    cg = np.linspace(0.0, 1.0, 5)
+    for Ti in isotherms:
+        assert surface.slice_at(Ti).rk_parameters.size == 0
+        np.testing.assert_allclose(surface.slice_at(Ti)(cg), -3.0 + 0.2 * cg, atol=1e-7)
+
+
 def test_calphad_surface_auto_pools_isotherms_of_different_sizes():
     # the 300 K isotherm has four interior samples, the others nine; the count is shared
     isotherms = {Ti: np.linspace(0.0, 1.0, 6 if Ti == 300.0 else 11) for Ti in np.linspace(300.0, 900.0, 5)}

@@ -562,8 +562,9 @@ class CalphadSurface2DInterpolator(SurfaceInterpolator):
     num_coeffs: int | Literal["auto"] = 5
     """Number of Redlich-Kister interaction coefficients L_0..L_{n-1}.
 
-    ``"auto"`` picks one count for all temperatures the way :class:`RedlichKister` does,
-    from the leave-one-out errors of every isotherm pooled."""
+    The same count is fitted at every temperature, capped at the number of samples the
+    sparsest isotherm has between its terminals.  ``"auto"`` picks it the way
+    :class:`RedlichKister` does, from the leave-one-out errors of every isotherm pooled."""
     terminal_sgte_order: int | None = None
     """SGTE order for the terminal free energies f0(T) and df(T).
 
@@ -621,9 +622,16 @@ class CalphadSurface2DInterpolator(SurfaceInterpolator):
                 np.concatenate([errors[:, :shared] for errors in loo]),
                 _loo_tolerance(np.concatenate(mixing), f),
             )
-        rk = RedlichKister(num_coeffs)
+        # one count for every isotherm, so no more than the sparsest of them determines;
+        # RedlichKister.fit would otherwise clamp each isotherm to its own sample count
+        num_coeffs = min(num_coeffs, min(len(ci) for ci, _ in isotherms) - 2)
+        rk = RedlichKister(max(num_coeffs, 1))
         f0s, dfs, Ls = [], [], []
         for ci, fi in isotherms:
+            if num_coeffs == 0:
+                # an isotherm of terminals only leaves every isotherm its chord
+                ends = [np.argmin(ci), np.argmax(ci)]
+                ci, fi = ci[ends], fi[ends]
             interp = rk.fit(ci, fi)
             f0s.append(interp.f0)
             dfs.append(interp.df)
