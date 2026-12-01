@@ -56,6 +56,6 @@ def test_PolyFit_hypothesis(coeffs):
     assert np.allclose(fit(x), y, atol=1e-5)
     # Check that coefficients are reproduced, via the interpolation's own
     # ascending-power interface.  Ridge regularization biases the recovered
-    # coefficients; the fit is solved with x mapped onto [-1, 1] and y normalised,
-    # where the bias stays below 2e-5 over these degrees and coefficient ranges.
-    assert np.allclose(fit.coefficients, coeffs, atol=1e-4)
+    # coefficients; the fit is solved with x and y standardised, where the bias
+    # stays below 3e-6 over these degrees and coefficient ranges.
+    assert np.allclose(fit.coefficients, coeffs, atol=1e-5)

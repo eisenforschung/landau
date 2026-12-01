@@ -13,6 +13,7 @@ from .basic import (
     FittedSurface,
     _CallableInterpolation,
     _scalarize,
+    _standardize,
 )
 
 
@@ -158,9 +159,7 @@ class SoftplusFit(ConcentrationInterpolator, TemperatureInterpolator):
         """Local nonlinear least-squares fit with analytical Jacobian."""
         x = np.asarray(x, float)
         y = np.asarray(y, float)
-        shift = float(x.mean())
-        scale = float(x.std()) if x.std() > 0 else 1.0
-        xn = (x - shift) / scale
+        xn, shift, scale = _standardize(x)
         n = self.n_softplus
         # amplitudes and offset of order one, like the slopes and knees they are solved with;
         # f_scale stays in the units of y
@@ -172,20 +171,6 @@ class SoftplusFit(ConcentrationInterpolator, TemperatureInterpolator):
         return _CallableInterpolation(
             lambda x_new: y_shift + y_scale * _terms((np.asarray(x_new, float) - shift) / scale, *_split(popt, n))
         )
-
-
-def _standardize(x):
-    """Centre ``x`` on its mean and scale by its std (1 if constant, so a
-    single-valued input maps to ``0`` rather than ``nan``).  Returns the
-    normalised array plus the ``(shift, scale)`` needed to reproduce the
-    transform on a later input.  Centring and scaling conditions the basis the
-    coefficient polynomials are solved against -- ``np.vander``/``polyval`` raise
-    the variable to powers as given, so raw ``T`` (``T**4 ~ 1e12`` over
-    400-1600 K) or raw ``1/T`` (``[6e-4, 2.5e-3]``) span many decades."""
-    x = np.asarray(x, float)
-    shift = float(x.mean())
-    scale = float(x.std() or 1.0)
-    return (x - shift) / scale, shift, scale
 
 
 @dataclass(frozen=True)

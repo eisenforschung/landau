@@ -15,7 +15,7 @@ polynomial in the scaled coordinate, so a selection that depends on the units of
 as two different columns.  Noise is given as a fraction of the peak-to-peak range of ``y``.
 
 A second table follows the selected count into the fit.  ``"auto"`` only picks the count;
-the fit is ``PolyFit(count)``, a ridge regression with ``x`` mapped onto ``[-1, 1]``.  For an
+the fit is ``PolyFit(count)``, a ridge regression on standardised ``x`` and ``y``.  For an
 Einstein-solid ``F(T)`` on several temperature windows it lists the count, the largest error
 of that fit on a dense grid, and the same for a least-squares fit of the same count in a
 Chebyshev basis.
@@ -63,7 +63,7 @@ Measured 2026-12-01 (numpy 2.5.3, scipy 1.18.1, scikit-learn 1.9.1):
           100-2000       9          2.0e-05                   2.0e-05
           300-3000      10          1.3e-05                   1.3e-05
             10-300      10          1.5e-06                   1.5e-06
-         1000-1100       5          3.5e-10                   3.1e-10
+         1000-1100       5          3.2e-10                   3.1e-10
 
 The lasso recovers four parameters on kelvin because three or four is all it returns there,
 whatever the data; on the unit interval it returns ten or eleven.

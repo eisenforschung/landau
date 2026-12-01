@@ -15,7 +15,7 @@ except ImportError:
     polyfit = None
 
 from scipy.constants import Boltzmann, eV
-from sklearn.preprocessing import PolynomialFeatures
+from sklearn.preprocessing import PolynomialFeatures, StandardScaler
 from sklearn.pipeline import make_pipeline
 from sklearn.linear_model import Ridge, LinearRegression
 from scipy.optimize import least_squares
@@ -107,16 +107,24 @@ def _auto_max_nparam(x):
     return min(_AUTO_MAX_NPARAM, np.unique(x).size - 1)
 
 
-def _centre_and_halfwidth(x):
-    """Midpoint and half the range of ``x``; a unit half-width where ``x`` has no range."""
-    lo, hi = np.min(x), np.max(x)
-    return 0.5 * (lo + hi), 0.5 * (hi - lo) or 1.0
-
-
 def _unit_interval(x):
     """``x`` mapped affinely onto ``[-1, 1]``."""
-    centre, halfwidth = _centre_and_halfwidth(x)
-    return (x - centre) / halfwidth
+    lo, hi = np.min(x), np.max(x)
+    return (2.0 * x - lo - hi) / (hi - lo)
+
+
+def _standardize(x):
+    """Centre ``x`` on its mean and scale by its standard deviation.
+
+    Returns the standardised array with the ``(shift, scale)`` that reproduce the transform
+    on a later input.  :class:`~sklearn.preprocessing.StandardScaler` does the work, so a
+    constant input maps to zeros with a unit scale.  Fitters standardise what they raise to
+    powers or solve for with absolute tolerances: raw ``T`` (``T**4 ~ 1e12`` over
+    400-1600 K) or raw ``1/T`` (``[6e-4, 2.5e-3]``) span many decades.
+    """
+    scaler = StandardScaler()
+    scaled = scaler.fit_transform(np.asarray(x, dtype=float).reshape(-1, 1)).ravel()
+    return scaled, float(scaler.mean_[0]), float(scaler.scale_[0])
 
 
 class Interpolation(ABC):
@@ -179,10 +187,10 @@ class PolynomialInterpolation(Interpolation):
     """A polynomial fit with an analytic (polynomial) derivative.
 
     Constructed from a :class:`numpy.poly1d` in the coordinate ``(x - shift) / scale``,
-    which :class:`PolyFit` sets to the sampled interval mapped onto ``[-1, 1]``: powers of
-    a temperature in kelvin, or of any ``x`` far from zero compared to its range, cancel to
-    rounding error where powers of the scaled coordinate do not.  The coordinate is an
-    implementation detail; :attr:`coefficients`, :attr:`poly` and :meth:`roots` are in ``x``.
+    which :class:`PolyFit` sets to the standardised samples: powers of a temperature in
+    kelvin, or of any ``x`` far from zero compared to its range, cancel to rounding error
+    where powers of the scaled coordinate do not.  The coordinate is an implementation
+    detail; :attr:`coefficients`, :attr:`poly` and :meth:`roots` are in ``x``.
     """
 
     def __init__(self, poly: np.poly1d, shift: float = 0.0, scale: float = 1.0):
@@ -304,9 +312,9 @@ class PolyFit(TemperatureInterpolator, ConcentrationInterpolator):
     regularizer_strength: float = 1e-8
     """Strength of L2-norm regularization.
 
-    Applied to the coefficients of the normalised problem the fit solves -- ``x`` mapped
-    onto ``[-1, 1]``, ``y`` centred and divided by its standard deviation -- so it means the
-    same whatever the units of ``x`` and ``y``."""
+    Applied to the coefficients of the standardised problem the fit solves -- ``x`` and
+    ``y`` each centred and divided by their standard deviation -- so it means the same
+    whatever the units of ``x`` and ``y``."""
     enforce_curvature: bool = False
     """Ensure that the interpolation has negative curvature as expected for thermodynamic potentials."""
 
@@ -323,11 +331,9 @@ class PolyFit(TemperatureInterpolator, ConcentrationInterpolator):
             nparam = self._auto_nparam(x, y)
         else:
             nparam = self.nparam
-        # fit a normalised problem: x on [-1, 1], y centred with unit spread
-        shift, scale = _centre_and_halfwidth(x)
-        offset, spread = y.mean(), y.std() or 1.0
-        u = ((x - shift) / scale).reshape(-1, 1)
-        v = (y - offset) / spread
+        u, shift, scale = _standardize(x)
+        v, offset, spread = _standardize(y)
+        u = u.reshape(-1, 1)
         if not self.enforce_curvature or polyfit is None:
             if self.enforce_curvature:
                 warnings.warn("enforce_curvature=True is only supported when the `polyfit` package from PyPI is installed. "
@@ -339,7 +345,7 @@ class PolyFit(TemperatureInterpolator, ConcentrationInterpolator):
             reg.fit(u, v)
             coef = reg.steps[-1][1].coef_
         else:
-            # an affine map of x with positive slope and a positive rescaling of y keep concave concave
+            # standardising x and y keeps concave concave
             reg = polyfit.PolynomRegressor(
                     nparam, lam=self.regularizer_strength
             ).fit(
@@ -419,13 +425,12 @@ class SGTE(TemperatureInterpolator):
         nparam = self.nparam
         if nparam == "auto":
             nparam = self._auto_nparam(x, y)
-        # linear in its parameters: least squares on the columns of G_calphad, each scaled to
-        # unit norm, with the mean of y taken out first and returned to the constant term
-        basis = np.column_stack([xlogy(x, x)] + [x**i for i in range(nparam - 1)])
-        norms = np.linalg.norm(basis, axis=0)
-        norms[norms == 0.0] = 1.0
-        offset = y.mean()
-        parameters = np.linalg.lstsq(basis / norms, y - offset, rcond=None)[0] / norms
+        # linear in its parameters: least squares on the columns of G_calphad.  T ln T ties
+        # the model to the zero of temperature, so the columns are scaled, not T itself
+        columns = StandardScaler(with_mean=False)
+        basis = columns.fit_transform(np.column_stack([xlogy(x, x)] + [x**i for i in range(nparam - 1)]))
+        v, offset, spread = _standardize(y)
+        parameters = np.linalg.lstsq(basis, v, rcond=None)[0] * spread / columns.scale_
         parameters[1] += offset
         return SGTEInterpolation(tuple(float(p) for p in parameters))
 
