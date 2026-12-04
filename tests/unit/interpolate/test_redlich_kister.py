@@ -86,3 +86,27 @@ def test_eval_mix_derivative_hypothesis(L, x):
     fd = (RedlichKisterInterpolation._eval_mix(x + eps, *L) - RedlichKisterInterpolation._eval_mix(x - eps, *L)) / (2 * eps)
     deriv = RedlichKisterInterpolation._eval_mix_derivative(x, *L)
     assert np.isclose(deriv, fd, rtol=1e-3, atol=1e-6)
+
+
+DUPLICATE_TERMINALS = (np.array([0.0, 0.0, 0.5, 1.0, 1.0]), np.array([0.0, 1.0, -2.0, 0.5, 1.5]))
+"""Two samples at each terminal: the chord runs from their means, 0.5 at c=0 and 1.0 at c=1."""
+
+
+@pytest.mark.parametrize("nparam", [1, 2, "auto"])
+def test_RedlichKister_fit_averages_duplicate_terminals(nparam):
+    c, f = DUPLICATE_TERMINALS
+    fit = RedlichKister(nparam).fit(c, f.copy())
+    assert fit(0.0) == pytest.approx(0.5, abs=EXACT_ATOL)
+    assert fit(1.0) == pytest.approx(1.0, abs=EXACT_ATOL)
+    # one interior sample, so the fit passes through it
+    assert fit(0.5) == pytest.approx(-2.0, abs=EXACT_ATOL)
+
+
+@pytest.mark.parametrize("nparam", [1, 2, "auto"])
+def test_RedlichKister_fit_does_not_depend_on_sample_order(nparam):
+    c, f = DUPLICATE_TERMINALS
+    grid = np.linspace(0, 1, 11)
+    reference = RedlichKister(nparam).fit(c, f.copy())(grid)
+    for order in ([1, 0, 2, 3, 4], [4, 2, 1, 3, 0], [3, 4, 0, 2, 1]):
+        np.testing.assert_allclose(RedlichKister(nparam).fit(c[order], f[order])(grid), reference, rtol=0, atol=EXACT_ATOL)
+
