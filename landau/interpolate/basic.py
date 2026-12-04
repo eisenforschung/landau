@@ -447,17 +447,33 @@ class SGTEInterpolation(Interpolation):
         return _CallableInterpolation(dG)
 
 
+def _redlich_kister_mixing(c, f):
+    """Split one isotherm into its chord and the mixing part of its interior samples.
+
+    Returns ``(f0, df, c, mixing)``: the chord ``f0 + df * c`` between the terminals and the
+    interior concentrations, sorted, with their samples less the chord.  Several samples at
+    one terminal concentration enter the chord by their mean, the way the least-squares fit
+    weighs several samples at one interior concentration.
+    """
+    c = np.asarray(c, dtype=float)
+    f = np.asarray(f, dtype=float)
+    lo = c == c.min()
+    hi = c == c.max()
+    f0 = f[lo].mean()
+    df = f[hi].mean() - f0
+    interior = ~(lo | hi)
+    order = np.argsort(c[interior])
+    c = c[interior][order]
+    return f0, df, c, f[interior][order] - f0 - df * c
+
+
 def _redlich_kister_loo(c, f):
     """Leave-one-out errors of the Redlich-Kister fits to one isotherm, and its mixing part.
 
     The errors are those of the interior samples; the terminals fix the chord and carry no
     mixing term.  Column ``k`` belongs to ``k + 1`` parameters.
     """
-    order = np.argsort(c)
-    c = np.asarray(c, dtype=float)[order]
-    f = np.asarray(f, dtype=float)[order]
-    mixing = (f - f[0] - (f[-1] - f[0]) * c)[1:-1]
-    c = c[1:-1]
+    _, _, c, mixing = _redlich_kister_mixing(c, f)
     n = _auto_max_nparam(c)
     if n < 1:
         return np.empty((c.size, 0)), mixing
@@ -485,23 +501,20 @@ class RedlichKister(ConcentrationInterpolator):
     def fit(self, c, f):
         """
         Beware: You need to manually remove the entropy if included in f.
+
+        Several samples at a terminal concentration are averaged into the chord.
         """
-        # FIXME: assumes terminals are unique
-        I = c.argsort()
-        f = f[I]
-        c = c[I]
-        assert np.isclose(c[0], 0) and np.isclose(c[-1], 1), "Must include terminals when fitting Redlich-Kister!"
+        c = np.asarray(c, dtype=float)
+        assert np.isclose(c.min(), 0) and np.isclose(c.max(), 1), "Must include terminals when fitting Redlich-Kister!"
         if self.nparam == "auto":
             loo, mixing = _redlich_kister_loo(c, f)
             nparam = _select_nparam(loo, _loo_tolerance(mixing, f))
         else:
             nparam = self.nparam
-        f0 = f[0]
-        df = f[-1] - f[0]
-        f -= f0 + df * c
-        nparam = min(nparam, len(c) - 2)
+        f0, df, c, mixing = _redlich_kister_mixing(c, f)
+        nparam = min(nparam, len(c))
         basis = (c * (1 - c))[:, None] * np.vander(2 * c - 1, nparam, increasing=True)
-        rk_parameters = np.linalg.lstsq(basis, f, rcond=None)[0]
+        rk_parameters = np.linalg.lstsq(basis, mixing, rcond=None)[0]
         return RedlichKisterInterpolation(df, f0, rk_parameters)
 
 
@@ -678,13 +691,13 @@ class CalphadSurface2DInterpolator(SurfaceInterpolator):
             )
         # one count for every isotherm, so no more than the sparsest of them determines;
         # RedlichKister.fit would otherwise clamp each isotherm to its own sample count
-        num_coeffs = min(num_coeffs, min(len(ci) for ci, _ in isotherms) - 2)
+        num_coeffs = min(num_coeffs, min(len(_redlich_kister_mixing(ci, fi)[2]) for ci, fi in isotherms))
         rk = RedlichKister(max(num_coeffs, 1))
         f0s, dfs, Ls = [], [], []
         for ci, fi in isotherms:
             if num_coeffs == 0:
                 # an isotherm of terminals only leaves every isotherm its chord
-                ends = [np.argmin(ci), np.argmax(ci)]
+                ends = (ci == ci.min()) | (ci == ci.max())
                 ci, fi = ci[ends], fi[ends]
             interp = rk.fit(ci, fi)
             f0s.append(interp.f0)
