@@ -17,6 +17,33 @@ from sklearn.decomposition import PCA
 from .calculate import get_transitions, _split_phase_unit
 
 
+def _clean_points(
+    dd: pd.DataFrame, variables: list[str]
+) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
+    """Points, border flags and border segment labels of one phase region, ready for polygon construction.
+
+    ``border`` defaults to all ``False`` and ``border_segment`` to all ``1`` when the frame lacks the column.
+    Rows are sorted by ``variables[0]``, rows with a non-finite coordinate (the ``±inf`` frame edges) are dropped,
+    and duplicate coordinates are reduced to their first occurrence in that sorted order.
+    The three arrays stay aligned throughout.
+    Returns ``None`` when no point survives.
+    """
+    border = dd["border"].to_numpy() if "border" in dd.columns else np.zeros(len(dd), dtype=bool)
+    segment_label = (
+        dd["border_segment"].to_numpy() if "border_segment" in dd.columns else np.ones(len(dd), dtype=int)
+    )
+    pp = dd[variables].to_numpy()
+
+    idx = np.argsort(pp[:, 0])
+    idx = idx[np.isfinite(pp[idx]).all(axis=-1)]
+    # first occurrence of each point, kept in sorted order
+    _, first = np.unique(pp[idx], axis=0, return_index=True)
+    idx = idx[np.sort(first)]
+    if len(idx) == 0:
+        return None
+    return pp[idx], border[idx], segment_label[idx]
+
+
 @dataclass
 class AbstractPolyMethod(abc.ABC):
     min_c_width: float = 0.01
@@ -36,29 +63,10 @@ class AbstractPolyMethod(abc.ABC):
         its exact shapely outline; a ``LineString`` for a region with no extent
         in the first variable.  Widening thin regions and conversion to
         matplotlib happen in :meth:`apply`."""
-        border = dd["border"].to_numpy() if "border" in dd.columns else np.zeros(len(dd), dtype=bool)
-        segment_label = dd["border_segment"].to_numpy() if "border_segment" in dd.columns else np.ones(len(dd), dtype=int)
-
-        # To keep it simple, let's sort everything together
-        idx = np.argsort(dd[variables[0]].to_numpy())
-        pp = dd[variables].to_numpy()[idx]
-        border = border[idx]
-        segment_label = segment_label[idx]
-
-        mask = np.isfinite(pp).all(axis=-1)
-        pp = pp[mask]
-        border = border[mask]
-        segment_label = segment_label[mask]
-
-        # np.unique is tricky with 3 parallel arrays. We can use np.unique on pp, returning indices
-        _, unique_idx = np.unique(pp, axis=0, return_index=True)
-        unique_idx.sort() # Keep original order somewhat
-        pp = pp[unique_idx]
-        border = border[unique_idx]
-        segment_label = segment_label[unique_idx]
-
-        if len(pp) == 0:
+        cleaned = _clean_points(dd, variables)
+        if cleaned is None:
             return None
+        pp, border, segment_label = cleaned
 
         scaler = StandardScaler()
         pp_scaled = scaler.fit_transform(pp)
