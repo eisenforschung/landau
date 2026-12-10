@@ -301,7 +301,8 @@ Every phase obeys a scalar-in/scalar-out, shape-preserving contract;
   `_trim_overlaps` keeps the largest non-empty polygon part of each difference — a subtraction along a shared edge can leave stray lines (a `GeometryCollection`) or split the region — and a difference with no polygon part leaves the region as it was.
   `_segment_tsp_polygon` rotates the tour off an intra-segment edge before walking it (else a valid tour yields a self-intersecting ring).
   fast-tsp ≥ 0.2 rejects distances above 65535, hence `_integer_distances`.
-- `resample.py`: `resample_borders`, `RandomlyShiftedPhase` (bootstrap border resampling, draws from numpy's global RNG, #516).
+- `resample.py`: `resample_borders`, `RandomlyShiftedPhase` (bootstrap border resampling);
+  each replicate draws from its own seed `(seed, run, phase index)`, an unseeded `RandomlyShiftedPhase` from numpy's global RNG.
 - `features.py`: `Locus` `StrEnum`.
   Deliberately not re-exported from `landau`.
 - `fleche.py`: fleche digest hooks, registered as the `fleche` entry point in `pyproject.toml`;
