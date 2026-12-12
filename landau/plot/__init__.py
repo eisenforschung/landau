@@ -25,6 +25,7 @@ from .labels import (
     _add_inline_curve_labels,
     _add_inline_polygon_labels,
     _annotate_transition_temperatures,
+    _excess_label_anchors,
     _place_transition_labels,
 )
 from .style import styled, theme
@@ -1126,47 +1127,8 @@ def plot_excess_free_energy(
                 )
 
         if inline_legend:
-            # Label each solution phase above its largest continuous region: a
-            # free-energy curve is convex, so the space above it is open whether the
-            # phase is stable (lower-hull) or metastable (upper arc).  Anchoring on
-            # the largest continuous c-region keeps the label on the prominent stretch
-            # rather than a sliver (a phase stable only in the dilute corners would
-            # otherwise pull its label into a corner).  Within that arc the x-anchor
-            # is fanned out by the phase's rank instead of always sitting at the arc
-            # centre, so phases whose arcs all span the range don't pile their labels
-            # in the middle.  Line phases sit on the lower hull, so their labels go
-            # below the dot.  T is constant within a facet, so cluster_T_c splits
-            # regions by c alone.  Placement is deferred until refline/limits settle.
-            arcs = []
-            for pname in sol_hue_order:
-                pg = sub_sol[sub_sol["phase"] == pname].dropna(subset=["f_excess"])
-                if pg.empty:
-                    continue
-                region = pg
-                if len(region) > 1:
-                    seg = cluster_T_c(region, distance_threshold=0.1)
-                    extent = region.groupby(seg)["c"].agg(lambda c: c.max() - c.min())
-                    region = region.loc[seg == extent.idxmax()]
-                region = region.sort_values("c")
-                arcs.append((
-                    pname, region["c"].to_numpy(), region["f_excess"].to_numpy(),
-                    sol_palette.get(pname, "k"),
-                ))
-            # Spread the anchors left-to-right: order the arcs by their centre, then
-            # place each phase's label at the rank-derived fraction of its own arc.
-            # The fraction is mapped into the arc's inner 60% so a label never lands
-            # on the curve's edge where it turns up.
-            arcs.sort(key=lambda a: (0.5 * (a[1][0] + a[1][-1]), a[0]))
-            n = len(arcs)
-            margin = 0.2  # keep anchors clear of each arc's turning-up ends
-            entries = []
-            for i, (pname, cs, fs, color) in enumerate(arcs):
-                frac = margin + (1 - 2 * margin) * (i + 0.5) / n
-                x = cs[0] + frac * (cs[-1] - cs[0])
-                y = np.interp(x, cs, fs)
-                entries.append((pname, x, y, color, "above"))
-            for _, row in sub_lp.drop_duplicates("phase").iterrows():
-                entries.append((row["phase"], row["c"], row["f_excess"], palette.get(row["phase"], "k"), "below"))
+            # Placement is deferred until refline/limits settle.
+            entries = _excess_label_anchors(sub_sol, sub_lp, sol_hue_order, sol_palette, palette)
             facet_entries.append((ax, entries))
 
     # The single-temperature path draws onto one axes whose legend lives on the axes
