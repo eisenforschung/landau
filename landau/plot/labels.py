@@ -16,6 +16,7 @@ import shapely
 from matplotlib.colors import to_rgba
 from shapely.ops import polylabel
 
+from ..calculate import cluster_T_c
 from ..features import Locus
 from .style import theme
 from .svg import tag
@@ -830,6 +831,61 @@ def _add_1d_phase_legend(ax, df, scan_col, top_labels=True, side_labels=True, yl
 
     if side_labels and not df["stable"].all():
         _place_side_labels(ax, df, scan_col, phase_colors, top_texts)
+
+
+def _excess_label_anchors(sub_sol, sub_lp, hue_order, sol_palette, lp_palette):
+    """Anchor the inline labels of one excess-free-energy facet.
+
+    Each solution phase is labelled above its largest continuous c-region: a
+    free-energy curve is convex, so the space above it is open whether the phase
+    is stable (lower hull) or metastable (upper arc).  Anchoring on the largest
+    region keeps the label on the prominent stretch rather than a sliver, so a
+    phase stable only in the dilute corners does not pull its label into a
+    corner.  The facet has a single temperature, so
+    :func:`~landau.calculate.cluster_T_c` splits regions by c alone.
+
+    The arcs are ordered by their centre and each label sits at the
+    rank-derived fraction of its own arc, mapped into the arc's inner 60%, so
+    labels of phases spanning the same range fan out left-to-right instead of
+    piling up in the middle, and never land where the curve turns up.  Line
+    phases sit on the lower hull, so their labels go below the dot.
+
+    Args:
+        sub_sol: solution-phase rows of the facet, with ``phase``, ``c`` and ``f_excess``.
+        sub_lp: line-phase rows of the facet, with the same columns.
+        hue_order: solution phase names to label, in palette order.
+        sol_palette: solution phase name to colour.
+        lp_palette: line phase name to colour.
+
+    Returns:
+        list of ``(label, x, y, color, side)`` as taken by :func:`_add_inline_curve_labels`.
+    """
+    arcs = []
+    for pname in hue_order:
+        region = sub_sol[sub_sol["phase"] == pname].dropna(subset=["f_excess"])
+        if region.empty:
+            continue
+        if len(region) > 1:
+            seg = cluster_T_c(region, distance_threshold=0.1)
+            extent = region.groupby(seg)["c"].agg(lambda c: c.max() - c.min())
+            region = region.loc[seg == extent.idxmax()]
+        region = region.sort_values("c")
+        arcs.append((
+            pname, region["c"].to_numpy(), region["f_excess"].to_numpy(),
+            sol_palette.get(pname, "k"),
+        ))
+    arcs.sort(key=lambda a: (0.5 * (a[1][0] + a[1][-1]), a[0]))
+    n = len(arcs)
+    margin = 0.2  # keep anchors clear of each arc's turning-up ends
+    entries = []
+    for i, (pname, cs, fs, color) in enumerate(arcs):
+        frac = margin + (1 - 2 * margin) * (i + 0.5) / n
+        x = cs[0] + frac * (cs[-1] - cs[0])
+        y = np.interp(x, cs, fs)
+        entries.append((pname, x, y, color, "above"))
+    for _, row in sub_lp.drop_duplicates("phase").iterrows():
+        entries.append((row["phase"], row["c"], row["f_excess"], lp_palette.get(row["phase"], "k"), "below"))
+    return entries
 
 
 def _add_inline_curve_labels(ax, entries):
