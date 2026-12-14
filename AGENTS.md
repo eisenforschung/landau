@@ -301,7 +301,8 @@ Every phase obeys a scalar-in/scalar-out, shape-preserving contract;
   `_trim_overlaps` keeps the largest non-empty polygon part of each difference — a subtraction along a shared edge can leave stray lines (a `GeometryCollection`) or split the region — and a difference with no polygon part leaves the region as it was.
   `_segment_tsp_polygon` rotates the tour off an intra-segment edge before walking it (else a valid tour yields a self-intersecting ring).
   fast-tsp ≥ 0.2 rejects distances above 65535, hence `_integer_distances`.
-- `resample.py`: `resample_borders`, `RandomlyShiftedPhase` (bootstrap border resampling, draws from numpy's global RNG, #516, fix open as #626).
+- `resample.py`: `resample_borders`, `RandomlyShiftedPhase` (bootstrap border resampling, draws from numpy's global RNG, #516);
+  a per-replicate seeding fix (#626) was closed unmerged — read it before re-attempting.
 - `features.py`: `Locus` `StrEnum`.
   Deliberately not re-exported from `landau`.
 - `fleche.py`: fleche digest hooks, registered as the `fleche` entry point in `pyproject.toml`;
@@ -380,7 +381,7 @@ check open PRs before starting anything adjacent.
   parked because tests pin that a trace crosses unsampled μ (a c–T diagram from a narrow μ grid needs it), so the μ-axis clamp in `plot` stands in;
   μ–T polygons have no border points on the μ edges (the synthetic `mu = ±inf` rows are dropped as non-finite), so a trace ending short of the window leaves a sliver at that edge.
 - #81 (analytic SRO models), #33 (fast Legendre transforms), #59 (autodiff `concentration`), #62 (`src/` layout).
-- Smaller open PRs: #621 (average duplicate terminal samples in `RedlichKister.fit`), #622 (pin `len(coefficients) == nparam` for `PolyFit`), #625 (extract the point-cleaning prologue of `AbstractPolyMethod.make`), #626 (per-replicate RNG seeding in `resample.py`), #627 (move the excess-free-energy label anchors into `labels.py`).
+- Smaller open PRs: #621 (average duplicate terminal samples in `RedlichKister.fit`), #622 (pin `len(coefficients) == nparam` for `PolyFit`), #625 (extract the point-cleaning prologue of `AbstractPolyMethod.make`), #627 (move the excess-free-energy label anchors into `labels.py`).
 
 ## Non-goals and settled decisions
 
