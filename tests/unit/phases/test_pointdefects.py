@@ -470,3 +470,54 @@ def test_site_fractions_shape_contract():
     x = phase.site_fractions(Ts, 0.1)["beta"]["A_b"]
     assert x.shape == (3,)
     assert_allclose(x, [phase.site_fractions(T, 0.1)["beta"]["A_b"] for T in Ts], rtol=1e-14, atol=0)
+
+
+# --- PointDefectedPhase.__post_init__ ---
+
+
+def _sublattice(index, eta, name=None):
+    return PointDefectSublattice(
+        name=name or f"s{index}",
+        sublattice=index,
+        sublattice_fraction=eta,
+        defects=[ConstantPointDefect("d", excess_energy=0.3, excess_entropy=0.0, excess_solutes=1)],
+    )
+
+
+_HOST = LinePhase("AB", fixed_concentration=0.5, line_energy=-0.40, line_entropy=1.0 * kB)
+
+
+@pytest.mark.parametrize(
+    "etas",
+    [[1.0], [0.5], [0.5, 0.5], [1 / 3, 1 / 3, 1 / 3], [0.25, 0.25]],
+    ids=["single-1", "single-half", "b2", "thirds", "partial"],
+)
+def test_post_init_accepts_fractions_summing_to_at_most_one(etas):
+    sublattices = [_sublattice(i, eta) for i, eta in enumerate(etas)]
+    phase = PointDefectedPhase(name="AB", line_phase=_HOST, sublattices=sublattices)
+    assert phase.sublattices == sublattices
+
+
+@pytest.mark.parametrize("etas", [[1.0, 1.0], [0.6, 0.5], [1.0 + 1e-9]])
+def test_post_init_rejects_fractions_summing_above_one(etas):
+    sublattices = [_sublattice(i, eta) for i, eta in enumerate(etas)]
+    with pytest.raises(ValueError, match="sum to at most 1"):
+        PointDefectedPhase(name="AB", line_phase=_HOST, sublattices=sublattices)
+
+
+def test_post_init_rejects_duplicate_sublattice_index():
+    sublattices = [_sublattice(0, 0.25, "a"), _sublattice(1, 0.25, "b"), _sublattice(0, 0.25, "c")]
+    with pytest.raises(ValueError, match=r"unique, got \[0\]"):
+        PointDefectedPhase(name="AB", line_phase=_HOST, sublattices=sublattices)
+
+
+def test_duplicate_index_differs_from_shared_sublattice():
+    """Why duplicates are rejected: two exact entries on one index each get their
+    own sites, which is not the shared sublattice with site competition."""
+    d1 = ConstantPointDefect("d1", excess_energy=0.05, excess_entropy=0.0, excess_solutes=1)
+    d2 = ConstantPointDefect("d2", excess_energy=0.05, excess_entropy=0.0, excess_solutes=0)
+    shared = PointDefectSublattice(name="s", sublattice=0, sublattice_fraction=0.5, defects=[d1, d2])
+    split = [replace(shared, name="s1", defects=[d1]), replace(shared, name="s2", defects=[d2])]
+    phi_shared = shared.semigrand_potential_contribution(_T, 0.0)
+    phi_split = sum(s.semigrand_potential_contribution(_T, 0.0) for s in split)
+    assert not np.isclose(phi_shared, phi_split, rtol=1e-3)
