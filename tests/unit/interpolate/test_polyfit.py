@@ -45,6 +45,22 @@ def test_PolyFit_curvature_warns_without_polyfit(monkeypatch):
     assert np.array_equal(fit.coefficients, PolyFit(nparam=3).fit(x, y).coefficients)
     assert np.allclose(fit(x), y, atol=1e-5)
 
+@pytest.mark.parametrize("coeffs", [
+    # every sample the same subnormal: the counterexample of #509
+    np.array([5e-324, 0.0, 0.0, 0.0]),
+    # a line fitted with four parameters: the top two coefficients vanish
+    np.array([1.0, -2.0, 0.0, 0.0]),
+])
+def test_PolyFit_coefficients_keep_nparam(coeffs):
+    """``coefficients`` has ``nparam`` entries even when the data leave the top ones zero (#509)."""
+    x = np.linspace(0, 1, 20)
+    y = np.polyval(coeffs[::-1], x)
+    fit = PolyFit(nparam=len(coeffs)).fit(x, y)
+    assert fit.coefficients.shape == coeffs.shape
+    assert np.allclose(fit.coefficients, coeffs, atol=1e-5)
+    # the derivative drops exactly one degree
+    assert fit.deriv().coefficients.shape == (len(coeffs) - 1,)
+
 @given(
     coeffs=arrays(dtype=float, shape=st.integers(min_value=1, max_value=5), elements=st.floats(min_value=-10, max_value=10))
 )
