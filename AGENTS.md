@@ -381,7 +381,12 @@ check open PRs before starting anything adjacent.
   parked because tests pin that a trace crosses unsampled μ (a c–T diagram from a narrow μ grid needs it), so the μ-axis clamp in `plot` stands in;
   μ–T polygons have no border points on the μ edges (the synthetic `mu = ±inf` rows are dropped as non-finite), so a trace ending short of the window leaves a sliver at that edge.
 - #81 (analytic SRO models), #33 (fast Legendre transforms), #59 (autodiff `concentration`), #62 (`src/` layout).
-- Smaller open PRs: #621 (average duplicate terminal samples in `RedlichKister.fit`), #622 (pin `len(coefficients) == nparam` for `PolyFit`), #625 (extract the point-cleaning prologue of `AbstractPolyMethod.make`), #627 (move the excess-free-energy label anchors into `labels.py`).
+- Smaller open PRs:
+  #621 (average duplicate terminal samples in `RedlichKister.fit`);
+  #622 (pin `len(coefficients) == nparam` for `PolyFit`);
+  #625 (extract the point-cleaning prologue of `AbstractPolyMethod.make`);
+  #627 (move the excess-free-energy label anchors into `labels.py`);
+  #634 (validate sublattices in `PointDefectedPhase` at construction — repeated `sublattice` indices, `sublattice_fraction` summing above 1).
 
 ## Non-goals and settled decisions
 
