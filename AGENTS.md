@@ -370,8 +370,8 @@ check open PRs before starting anything adjacent.
   above the data constant S stays the default (#339 covers high-T extrapolation).
 - #463 — transition-temperature labels can drift too far from their invariant to attribute.
 - #595 — `get_polygons` cuts short the tail of a field that narrows towards zero width (how much depends on the poly method), so the layered SVG misses the two-phase regions beside the tail.
-- #628 — `cluster_T_c` runs scikit-learn single linkage without a connectivity graph, which is O(n²) and dominates `plot_phase_diagram` on fine grids;
-  the issue carries an exact O(n log n) replacement (Delaunay edges shorter than the threshold, then connected components) that yields the same partition.
+- #628 (open PR #636) — `cluster_T_c` runs scikit-learn single linkage without a connectivity graph, which is O(n²) and dominates `plot_phase_diagram` on fine grids;
+  #636 replaces it with Delaunay edges shorter than the threshold plus connected components (same partition, clusters renumbered by first appearance in the frame).
 - #629 — the Delaunay refiners build one `_Simplex` and filter it in Python for every simplex of the tessellation;
   the issue proposes tessellating into arrays once, masking in numpy, and building `_Simplex` only for the simplices a refiner uses, with bit-identical output;
   the remaining tracer cost — scalar `FastInterpolatingPhase` solves from the root finders — is out of its scope.
