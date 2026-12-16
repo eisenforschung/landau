@@ -212,9 +212,11 @@ Every phase obeys a scalar-in/scalar-out, shape-preserving contract;
   `finish=None` matters: the default `fmin` polish is unconstrained and walks far outside the bracket because `c(mu)` saturates only asymptotically.
 - `get_transitions(df)` pairs border rows at one `(mu, T)` into two-phase tie-lines (`_tie_lines`);
   select invariants by `locus == "triple"`, not by phase-label shape.
-- `cluster_T_c` / `cluster_T_c_mu` / `cluster`: agglomerative clustering;
+- `cluster_T_c` / `cluster_T_c_mu` / `cluster`: single-linkage clustering;
   `distance_threshold` is required here.
   The user-facing `cluster_phase` / `get_polygons` default it to `0.2` (0.5 merged distinct same-phase fields, #456).
+  `cluster_T_c` cuts the Delaunay edges shorter than the threshold and takes connected components (`_single_linkage_2d`), the same partition as scikit-learn's single linkage in O(n log n), with clusters numbered by first appearance;
+  `cluster_T_c_mu` sees only border rows and still runs scikit-learn's `AgglomerativeClustering`.
 
 ### `landau/refine.py`
 
@@ -370,8 +372,6 @@ check open PRs before starting anything adjacent.
   above the data constant S stays the default (#339 covers high-T extrapolation).
 - #463 — transition-temperature labels can drift too far from their invariant to attribute.
 - #595 — `get_polygons` cuts short the tail of a field that narrows towards zero width (how much depends on the poly method), so the layered SVG misses the two-phase regions beside the tail.
-- #628 — `cluster_T_c` runs scikit-learn single linkage without a connectivity graph, which is O(n²) and dominates `plot_phase_diagram` on fine grids;
-  the issue carries an exact O(n log n) replacement (Delaunay edges shorter than the threshold, then connected components) that yields the same partition.
 - #629 — the Delaunay refiners build one `_Simplex` and filter it in Python for every simplex of the tessellation;
   the issue proposes tessellating into arrays once, masking in numpy, and building `_Simplex` only for the simplices a refiner uses, with bit-identical output;
   the remaining tracer cost — scalar `FastInterpolatingPhase` solves from the root finders — is out of its scope.

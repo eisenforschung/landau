@@ -8,6 +8,9 @@ from typing import Iterable, Sequence
 import numpy as np
 import pandas as pd
 from scipy.constants import Boltzmann, eV
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
+from scipy.spatial import Delaunay, QhullError
 from sklearn.cluster import AgglomerativeClustering
 
 
@@ -448,23 +451,70 @@ def _agglomerative_clusterer(distance_threshold):
     )
 
 
+def _single_linkage_2d(X, distance_threshold):
+    """Single-linkage clusters of 2-D points cut at ``distance_threshold``, in O(n log n).
+
+    The clusters are the connected components of the graph linking every pair closer than
+    ``distance_threshold`` (strictly, as ``AgglomerativeClustering`` does not merge at or above
+    it).
+    The Euclidean minimum spanning tree is a subgraph of the Delaunay triangulation, so the
+    triangulation's short edges give the same components as all pairs.
+    Clusters are numbered by first appearance in ``X``.
+    """
+    X = np.asarray(X, dtype=float)
+    if not np.isfinite(X).all():
+        raise ValueError("cannot cluster non-finite coordinates")
+    if len(X) < 2:
+        return np.zeros(len(X), dtype=np.intp)
+    # duplicates are at distance 0, so in one cluster; qhull rejects them
+    U, inverse = np.unique(X, axis=0, return_inverse=True)
+    inverse = inverse.ravel()
+    if len(U) == 1:
+        return np.zeros(len(X), dtype=np.intp)
+    try:
+        tri = Delaunay(U)
+    except QhullError:
+        # all points on one line (e.g. a line phase at constant c): link neighbours along it;
+        # np.unique sorts lexicographically, so U[0] and U[-1] are the two ends of the line
+        order = np.argsort((U - U[0]) @ (U[-1] - U[0]), kind="stable")
+        edges = np.column_stack([order[:-1], order[1:]])
+    else:
+        s = tri.simplices
+        edges = np.concatenate([s[:, [0, 1]], s[:, [1, 2]], s[:, [0, 2]]])
+        # points qhull leaves out of the triangulation: link each to its nearest vertex
+        edges = np.concatenate([edges, tri.coplanar[:, [0, 2]]])
+    edges = edges[np.linalg.norm(U[edges[:, 0]] - U[edges[:, 1]], axis=1) < distance_threshold]
+    graph = coo_matrix((np.ones(len(edges)), (edges[:, 0], edges[:, 1])), shape=(len(U), len(U)))
+    _, labels = connected_components(graph, directed=False)
+    labels = labels[inverse]
+    _, first = np.unique(labels, return_index=True)
+    rank = np.empty(len(first), dtype=np.intp)
+    rank[np.argsort(first)] = np.arange(len(first))
+    return rank[labels]
+
+
 def cluster_T_c(dd, *, distance_threshold) -> pd.Series:
     """Cluster points by (T, c) coordinates; used by cluster_phase.
 
+    Single-linkage clustering, the same partition as scikit-learn's
+    ``AgglomerativeClustering(linkage="single", distance_threshold=...)``, computed from the
+    Delaunay triangulation of the points.
+    Cluster ids are numbered by first appearance in ``dd``.
+
     Args:
         dd: DataFrame with columns 'T' and 'c'.
-        distance_threshold: Required. Agglomerative clustering cut-off in normalised
-            (T, c) space. Smaller values split more aggressively; larger values merge
-            more. Values of roughly 0.01-0.3 keep the test fixtures' disconnected
-            same-phase fields apart (see ``tests/regression/test_issue_456.py``), while
-            over-splitting of connected fields starts between 0.05 and 0.1. The
-            user-facing default lives on :func:`~landau.plot.cluster_phase` and
-            :func:`~landau.plot.get_polygons`.
+        distance_threshold: Required. Single-linkage cut-off in normalised (T, c) space;
+            points closer than it end up in one cluster. Smaller values split more
+            aggressively; larger values merge more. Values of roughly 0.01-0.3 keep the test
+            fixtures' disconnected same-phase fields apart (see
+            ``tests/regression/test_issue_456.py``), while over-splitting of connected fields
+            starts between 0.05 and 0.1. The user-facing default lives on
+            :func:`~landau.plot.cluster_phase` and :func:`~landau.plot.get_polygons`.
     """
     if dd.empty:
         return pd.Series(dtype=np.intp)
     t = _rescale_T(dd["T"])
-    ids = _agglomerative_clusterer(distance_threshold).fit_predict(np.transpose([t, dd["c"]]))
+    ids = _single_linkage_2d(np.column_stack([t, dd["c"]]), distance_threshold)
     return pd.Series(ids, index=dd.index)
 
 

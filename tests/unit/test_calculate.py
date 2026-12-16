@@ -21,10 +21,12 @@ from landau.calculate import (
     _split_phase_unit,
     _split_stable,
     _semigrand_average_concentration,
+    _single_linkage_2d,
     guess_mu_range,
 )
 from landau.features import Locus
 from unittest.mock import MagicMock
+from sklearn.cluster import AgglomerativeClustering
 
 def test_find_one_point_success():
     """
@@ -122,6 +124,100 @@ def test_cluster_T_c_requires_distance_threshold():
     dd = pd.DataFrame({"T": [300.0, 400.0], "c": [0.1, 0.2]})
     with pytest.raises(TypeError):
         cluster_T_c(dd)
+
+
+def _first_appearance(labels):
+    """Relabel a partition by first appearance, so two labelings of one partition compare equal."""
+    _, first, inverse = np.unique(labels, return_index=True, return_inverse=True)
+    rank = np.empty(len(first), dtype=np.intp)
+    rank[np.argsort(first)] = np.arange(len(first))
+    return rank[inverse.ravel()]
+
+
+def _sklearn_single_linkage(X, distance_threshold):
+    return AgglomerativeClustering(
+        n_clusters=None, distance_threshold=distance_threshold, linkage="single"
+    ).fit_predict(X)
+
+
+# Points on an integer lattice, so the draws are full of duplicates, collinear sets and points
+# on one line; thresholds are half-integers, and no lattice distance sqrt(k) equals one, so no
+# pair sits exactly on the cut.
+_lattice_points = st.lists(
+    st.tuples(st.integers(0, 12), st.integers(0, 12)), min_size=2, max_size=80
+)
+
+
+@given(points=_lattice_points, half=st.integers(0, 8))
+def test_single_linkage_2d_matches_sklearn_on_lattice(points, half):
+    X = np.array(points, dtype=float)
+    d = half + 0.5
+    np.testing.assert_array_equal(
+        _single_linkage_2d(X, d), _first_appearance(_sklearn_single_linkage(X, d))
+    )
+
+
+@given(
+    points=st.lists(
+        st.tuples(st.floats(0, 1), st.floats(0, 1)), min_size=2, max_size=80
+    ),
+    d=st.floats(0.01, 0.5),
+)
+def test_single_linkage_2d_matches_sklearn_on_floats(points, d):
+    X = np.array(points)
+    np.testing.assert_array_equal(
+        _single_linkage_2d(X, d), _first_appearance(_sklearn_single_linkage(X, d))
+    )
+
+
+def test_single_linkage_2d_dense_grid_with_gap():
+    # a 60x60 grid with a band removed: two clusters, and the triangulation path, not the
+    # collinear fallback
+    g = np.linspace(0, 1, 60)
+    X = np.array([(x, y) for x in g for y in g if not 0.4 < x < 0.6])
+    labels = _single_linkage_2d(X, 0.05)
+    np.testing.assert_array_equal(labels, _first_appearance(_sklearn_single_linkage(X, 0.05)))
+    assert set(labels) == {0, 1}
+    assert (labels[X[:, 0] < 0.5] == 0).all()
+
+
+@pytest.mark.parametrize(
+    "X",
+    [
+        [[0.0, 0.0], [0.0, 0.1], [0.0, 0.9], [0.0, 0.2]],  # vertical line, unsorted
+        [[0.3, 0.5], [0.1, 0.5], [0.9, 0.5], [0.2, 0.5]],  # horizontal line
+        [[0.0, 0.0], [0.8, 0.8], [0.1, 0.1], [0.2, 0.2]],  # diagonal
+    ],
+)
+def test_single_linkage_2d_collinear(X):
+    X = np.array(X)
+    labels = _single_linkage_2d(X, 0.15)
+    np.testing.assert_array_equal(labels, _first_appearance(_sklearn_single_linkage(X, 0.15)))
+    assert labels.max() == 1
+
+
+def test_single_linkage_2d_threshold_is_strict():
+    X = np.array([[0.0, 0.0], [0.0, 0.25], [0.0, 0.5]])
+    np.testing.assert_array_equal(_single_linkage_2d(X, 0.25), [0, 1, 2])
+    np.testing.assert_array_equal(_single_linkage_2d(X, np.nextafter(0.25, 1)), [0, 0, 0])
+
+
+def test_single_linkage_2d_degenerate_sizes():
+    assert _single_linkage_2d(np.empty((0, 2)), 0.1).shape == (0,)
+    np.testing.assert_array_equal(_single_linkage_2d([[0.5, 0.5]], 0.1), [0])
+    np.testing.assert_array_equal(_single_linkage_2d([[0.5, 0.5]] * 3, 0.1), [0, 0, 0])
+    np.testing.assert_array_equal(_single_linkage_2d([[0.0, 0.0], [1.0, 1.0]], 0.1), [0, 1])
+
+
+def test_single_linkage_2d_rejects_nan():
+    with pytest.raises(ValueError):
+        _single_linkage_2d([[0.0, 0.0], [np.nan, 0.5], [1.0, 1.0]], 0.1)
+
+
+def test_cluster_T_c_numbers_clusters_by_first_appearance():
+    dd = pd.DataFrame({"T": [400.0, 300.0, 400.0, 300.0], "c": [0.9, 0.1, 0.8, 0.0]}, index=[7, 3, 5, 1])
+    labels = cluster_T_c(dd, distance_threshold=0.5)
+    pd.testing.assert_series_equal(labels, pd.Series([0, 1, 0, 1], index=dd.index, dtype=np.intp))
 
 
 # --- cluster_T_c_mu tests ---
