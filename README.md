@@ -3,7 +3,12 @@
 [![Documentation Status](https://readthedocs.org/projects/landau/badge/?version=latest)](https://landau.readthedocs.io/en/latest/?badge=latest)
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/eisenforschung/landau)
 
-# landau.py
+<h1>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/eisenforschung/landau/main/docs/_static/logo-dark.svg">
+  <img src="https://raw.githubusercontent.com/eisenforschung/landau/main/docs/_static/logo-light.svg" alt="landau" width="300">
+</picture>
+</h1>
 
 A library to calculate thermodynamic equilibria and plot phase diagrams of
 binary alloys in the (semi-)grand ensemble.
