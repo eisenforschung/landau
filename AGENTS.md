@@ -141,6 +141,8 @@ Every phase obeys a scalar-in/scalar-out, shape-preserving contract;
   `AbstractPointDefectSublattice` is the ABC, with hooks `_site_log_partition(s)` → `L` and `_site_normalization(s)` → `D`, coupled by `D = 1/L'`.
   `PointDefectedPhase` clamps `c` to `[0, 1]` and continues `phi` as the tangent line past each saturation point (`_clamp_fixed_T`, window from `_saturation_window`), so the unbounded LTE model can't drive `phi → -∞` and spuriously win `argmin`;
   a no-op for the bounded models.
+  `PointDefectedPhase.__post_init__` rejects repeated `sublattice` indices (each entry has its own sites, so defects sharing a sublattice go in one entry's `defects`) and `sublattice_fraction`s summing above 1;
+  a sum below 1 is fine, since only sublattices that host defects are listed.
   Block exclusion needs no class: a `PointDefectSublattice` on `sublattice_fraction = η·m` with each defect's `excess_entropy` raised by `kB·ln(1/m)`.
   Only the pre-split names are re-exported from `landau.phases` (`AbstractPointDefect` as alias, `ConstantPointDefect`/`PointDefectSublattice`/`PointDefectedPhase` behind deprecation shims);
   import everything else from `landau.phases.pointdefects`.
