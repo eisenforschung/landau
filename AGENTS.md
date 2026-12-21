@@ -332,6 +332,8 @@ Every phase obeys a scalar-in/scalar-out, shape-preserving contract;
 - `tests/integration/testplots.py` is **not** a pytest test: it renders PNGs for visual review.
   The `testplot` PR label or an `@testplot ...` comment renders them in CI (`.github/scripts/testplot_args.py` maps free text to flags with Haiku) and posts them on the PR.
   Inline-attach a render when a PR changes plotting.
+- `.github/workflows/claude-code-review.yml` reviews every PR from this repository (not forks, not bots) once with Claude — when it is opened or leaves draft — and posts findings as inline comments;
+  there is no `@claude` responder, only the separate `@testplot` workflow above.
 - `.hypothesis/` is local state;
   never commit it.
 
@@ -343,6 +345,8 @@ notebooks under `notebooks/` are included and must carry executed outputs.
 change both together.
 Their figures in `docs/images/` are rendered by `scripts/readme_images.py`, each card from the system of the notebook it links to.
 The cards on the landing page are a `sphinx-design` grid.
+The logo and favicon (`docs/_static/logo-light.svg`, `logo-dark.svg`, `favicon.svg` — furo's logos, the favicon, and the README's `<picture>` heading) are written by the last cell of `notebooks/Logo.ipynb`, which computes the mark as a landau phase diagram;
+re-run that notebook to change them, never edit the SVGs by hand.
 
 ## Open design directions
 
