@@ -78,6 +78,23 @@ def test_recovers_in_family_surface():
         np.testing.assert_allclose(surface.slice_at(Tq)(cg), Hq, atol=RECOVER_ATOL)
 
 
+def test_duplicate_terminal_samples_enter_by_their_mean():
+    """Two samples at each terminal, offset by +-0.01 around the surface: the fit is the one
+    to the surface itself.  Two interior concentrations cap the count at the surface's two
+    coefficients; a cap counting the duplicates as interior would fit four through two."""
+    T, c, Tg, _ = _grid(nc=4)
+    H = _calphad_surface(T, c, f0_lin=_F0, df_lin=_DF, L_lin=_L)
+    ends = (c == 0) | (c == 1)
+    T_dup = np.concatenate([T[ends], T[ends], T[~ends]])
+    c_dup = np.concatenate([c[ends], c[ends], c[~ends]])
+    H_dup = np.concatenate([H[ends] + 0.01, H[ends] - 0.01, H[~ends]])
+    surface = CalphadSurface2DInterpolator(coeff_poly_order=1).fit(T_dup, c_dup, H_dup)
+    cq = np.linspace(0, 1, 11)
+    for Tq in (Tg[0], Tg[len(Tg) // 2], Tg[-1]):
+        Hq = _calphad_surface(Tq, cq, f0_lin=_F0, df_lin=_DF, L_lin=_L)
+        np.testing.assert_allclose(surface.slice_at(Tq)(cq), Hq, atol=RECOVER_ATOL)
+
+
 def test_slice_is_redlich_kister_with_analytic_derivative():
     """Each fixed-T slice is a :class:`RedlichKisterInterpolation` whose analytic
     c-derivative matches a central difference of the slice."""

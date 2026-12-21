@@ -169,6 +169,7 @@ Every phase obeys a scalar-in/scalar-out, shape-preserving contract;
   phases pickle plainly because their cached fits are not part of their state.
   Also `SplineFit` (wraps `UnivariateSpline`, `smoothing=0` interpolates, `degree` clamped to `len(x)-1`), `StitchedFit` (sorts its input, `edge` clamped), `G_calphad`, `_scalarize`.
   `RedlichKister.fit` is one `numpy.linalg.lstsq` on the mixing basis (under-determined → minimum norm, terminals only → the chord).
+  Several samples at one terminal concentration enter that chord by their mean, in `RedlichKister.fit` and in the Calphad surface's count cap alike (`_redlich_kister_mixing`).
   Fits do not depend on the units of `x` and `y` (`tests/unit/interpolate/test_units.py`, `benchmarks/fit_units.py`);
   a fitter that raises its input to powers or solves with an absolute tolerance standardises inside `fit`, through `_standardize` (sklearn's `StandardScaler`, returning the array with its shift and scale).
   `PolyFit` solves its ridge regression on standardised `x` and `y`, so `regularizer_strength` is relative;
