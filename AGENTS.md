@@ -376,6 +376,9 @@ check open PRs before starting anything adjacent.
 - #595 — `get_polygons` cuts short the tail of a field that narrows towards zero width (how much depends on the poly method), so the layered SVG misses the two-phase regions beside the tail.
 - #628 (open PR #636) — `cluster_T_c` runs scikit-learn single linkage without a connectivity graph, which is O(n²) and dominates `plot_phase_diagram` on fine grids;
   #636 replaces it with Delaunay edges shorter than the threshold plus connected components (same partition, clusters renumbered by first appearance in the frame).
+- #640 (open PR #641) — `labels._get_renderer` calls `fig.canvas.draw()` just to measure label text, rendering every axes of the figure per diagram added (N² in multi-panel figures, ~7 % of real plotting scripts);
+  #641 instead applies pending autoscaling and aspect without a layout engine and `fig.draw_without_rendering()` with one, with byte-identical PNGs;
+  rebase anything touching `_get_renderer` or its callers on it.
 - #629 — the Delaunay refiners build one `_Simplex` and filter it in Python for every simplex of the tessellation;
   the issue proposes tessellating into arrays once, masking in numpy, and building `_Simplex` only for the simplices a refiner uses, with bit-identical output;
   the remaining tracer cost — scalar `FastInterpolatingPhase` solves from the root finders — is out of its scope.
