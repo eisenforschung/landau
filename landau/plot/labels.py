@@ -45,17 +45,35 @@ def _text_with_outline(ax, x, y, s, *, outline_width=None, **kwargs):
     return text
 
 
+def _place_axes(axes, renderer):
+    """Bring the position and view limits of `axes` and their insets up to date, as a draw would."""
+    for ax in axes:
+        locator = ax.get_axes_locator()
+        ax.apply_aspect(locator(ax, renderer) if locator else None)
+        ax.get_xlim()  # reading a limit applies pending autoscaling, in x and y
+        _place_axes(ax.child_axes, renderer)
+
+
 def _get_renderer(fig):
-    """Return a renderer for *fig*, drawing the canvas first so text can be measured.
+    """Return a renderer for *fig*, with the axes laid out so text can be measured.
 
     ``Text.get_window_extent`` needs a renderer to report the rendered pixel size of a
-    label.  ``Figure.canvas.get_renderer`` exists on the Agg backend; other backends
+    label, and a label placed in data coordinates needs the final axes position and
+    limits.  Neither needs pixels, and a draw covers every axes of the figure, so
+    labelling N panels one after the other would cost N**2 of them.  Only a layout
+    engine (tight, constrained) moves the axes during a draw and needs one.
+
+    ``Figure.canvas.get_renderer`` exists on the Agg backend; other backends
     expose it via the private ``Figure._get_renderer`` (matplotlib >= 3.6).
     """
-    fig.canvas.draw()
-    if hasattr(fig.canvas, "get_renderer"):
-        return fig.canvas.get_renderer()
-    return fig._get_renderer()
+    fig = fig.canvas.figure  # the root figure, if fig is a SubFigure
+    has_layout = fig.get_layout_engine() is not None
+    if has_layout:
+        fig.draw_without_rendering()
+    renderer = fig.canvas.get_renderer() if hasattr(fig.canvas, "get_renderer") else fig._get_renderer()
+    if not has_layout:
+        _place_axes(fig.axes, renderer)
+    return renderer
 
 
 def _bold_math(label: str) -> str:
