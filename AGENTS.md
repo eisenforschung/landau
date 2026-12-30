@@ -130,11 +130,12 @@ Every phase obeys a scalar-in/scalar-out, shape-preserving contract;
   The suite, testplots and notebooks still construct the deprecated classes — new code should not.
 - `FastInterpolatingPhase` is the default solution phase;
   `SlowInterpolatingPhase` (per-scalar `scipy.optimize.brute`) is the reference oracle it is tested against.
-  Fast: per `T`, evaluate `f(c) = fe(c) - T·S(c)` on a 201-point grid (`_n_grid`), one vectorized `argmin` over `dmu` picks the global basin (handles miscibility gaps), then 6 Newton steps (`_n_newton`) in the logit `u = log(c/(1-c))`, where the entropy term is linear so the polish is well-conditioned from dilute to saturated.
+  Fast: per `T`, evaluate the slope of `f(c) = fe(c) - T·S(c)` on a 201-point grid (`_n_grid`), which brackets every minimum of `f(c) - c·dmu` (both branches of a miscibility gap);
+  each is polished by 6 Newton steps (`_n_newton`, bisecting when a step leaves the bracket) in the logit `u = log(c/(1-c))`, where the entropy term is linear so the polish is well-conditioned from dilute to saturated;
+  the polished minima are then compared, since grid values cannot rank two branches near coexistence.
   First derivative from `fe.deriv()`, second by finite difference at `_fd2 = 1e-3`;
   `c = -∂phi/∂dmu` holds to ~1e-6.
   `_find_phi_c_cached` (`lru_cache` keyed on both arrays' `(shape, tobytes())`) lets `semigrand_potential` and `concentration` share one solve.
-  Known limitation (#563): within ~1e-9 eV of a gap's coexistence `mu*`, `concentration` can return a grid node that is neither branch's minimum.
   `concentration_range` and `maximum_extrapolation` are mutually exclusive (`ValueError` if both set).
 - `Surface2DInterpolatingPhase(surface_interpolator=...)` (required kwarg) fits one `f(T, c)` surface globally from line phases sampled over `temperature_range`, then reuses the Fast solver on `FittedSurface.slice_at(T)`.
 - `pointdefects.py`: `AbstractPointDefect`, `ConstantPointDefect`, `PointDefectedPhase` (host line phase + sublattices, with `site_fractions(T, dmu)`), and the sublattice models.

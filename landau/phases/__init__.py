@@ -703,15 +703,16 @@ class FastInterpolatingPhase(SlowInterpolatingPhase):
     ``f(c) = fe(c) - T*S(c)`` -- but vectorised over the whole ``dmu`` array
     instead of one ``scipy.optimize.brute`` call per scalar.
 
-    For a fixed ``T`` the free-energy curve ``f(c)`` is evaluated once on a grid
-    to locate the global basin (handling miscibility gaps), then the minimum is
-    polished with a few Newton steps in the logit variable ``u = log(c/(1-c))``.
+    For a fixed ``T`` the slope ``f'(c)`` is evaluated once on a grid to bracket
+    every minimum of ``f(c) - c*dmu`` (both branches of a miscibility gap), then each
+    is polished with a few Newton steps in the logit variable ``u = log(c/(1-c))``.
     The ideal-mixing entropy contributes ``-T*S'(c) = kB*T*u``, which is *linear*
     in ``u``, so the polish is uniformly well conditioned from the dilute to the
     concentrated limit -- where a plain ``c``-space Newton step is stiff. The
-    polish is confined to the grid cell around the basin and the lowest of
-    {Newton result, cell edges} is kept, so a minimum sitting on a range
-    boundary is recovered exactly and the global basin is never abandoned.
+    polish is confined to the bracketing grid cell and the lowest of
+    {polished minima, lowest grid node} is kept, so a minimum sitting on a range
+    boundary is recovered exactly and the branches of a gap are compared at their
+    minima, not at the grid nodes next to them.
 
     Reproduces the true minimum to ~1e-6; faster than the ``brute`` reference by
     two orders of magnitude on representative phases (see
@@ -719,23 +720,24 @@ class FastInterpolatingPhase(SlowInterpolatingPhase):
     """
 
     # solver tuning (ClassVar -> never treated as dataclass fields)
-    _n_grid: ClassVar[int] = 201      # basin-locating grid resolution over the concentration range
+    _n_grid: ClassVar[int] = 201      # minimum-bracketing grid resolution over the concentration range
     _n_newton: ClassVar[int] = 6      # logit-space Newton polish steps
     _fd2: ClassVar[float] = 1e-3      # wider difference step for fe'' (limits 1/h^2 round-off)
 
     def _solve_fixed_T(self, T: float, dmu: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """Minimise ``f(c) - dmu*c`` over ``c`` for one ``T`` and a whole ``dmu`` array.
 
-        The free-energy curve ``f(c) = fe(c) - T*S(c)`` is built once on a grid;
-        a single vectorised ``argmin`` over ``dmu`` against that shared curve picks
-        the global basin for every ``dmu`` at once (this is where the speed comes
-        from), then a bounded logit-space Newton polish sharpens each minimum.
+        The free-energy curve ``f(c) = fe(c) - T*S(c)`` and its slope are built once
+        on a grid and shared by all ``dmu`` (this is where the speed comes from).
+        Every cell in which ``f'(c) - dmu`` turns from negative to positive holds a
+        minimum, and a bounded logit-space Newton polish sharpens each of them before
+        they are compared. Near a coexistence ``dmu`` the grid values cannot rank the
+        two branches: a node misses its minimum by up to ``f'' * h**2 / 8``.
 
         The Newton loop is hand-rolled rather than :func:`scipy.optimize.newton`
-        because the polish must be clipped per element to the grid cell ``[cl, cr]``
-        around the basin -- the confinement that stops Newton from escaping to a
-        different stationary point on a non-convex landscape. ``scipy.optimize.newton``
-        offers no per-element bounds, so it cannot express that guard.
+        because it must stay inside the bracket of its minimum, per element, and
+        bisect where the curvature would send it elsewhere; ``scipy.optimize.newton``
+        offers no per-element bounds.
 
         Args:
             T: temperature (scalar); fixes the free-energy curve and its fit.
@@ -758,40 +760,36 @@ class FastInterpolatingPhase(SlowInterpolatingPhase):
 
         flat = np.asarray(dmu, dtype=float).ravel()
 
-        def obj(c):
-            return fe(c) - T * S(c) - flat * c
+        # lowest grid node for each dmu; exact when the minimum sits on a range boundary
+        c_node = conc[(f_grid[None, :] - flat[:, None] * conc[None, :]).argmin(axis=1)]
 
-        # global basin: argmin of f(c) - dmu*c over the grid for each dmu
-        idx = (f_grid[None, :] - flat[:, None] * conc[None, :]).argmin(axis=1)
+        # one (row, cell) pair per minimum: row indexes flat, cell its bracket [conc[cell], conc[cell+1]]
+        # clipped just inside 0/1: finite, yet far enough out to bracket the dilute/saturated tails
+        u_grid = se.logit(np.clip(conc, 1e-300, 1.0 - 1e-16))
+        below = fe_prime(conc) + kT * u_grid < flat[:, None]
+        row, cell = np.nonzero(below[:, :-1] & ~below[:, 1:])
+        lo, hi = u_grid[cell], u_grid[cell + 1]
 
-        # confine the polish to the cell [conc[idx-1], conc[idx+1]]; the true
-        # minimum lies within one cell of the grid argmin
-        cl = conc[np.maximum(idx - 1, 0)]
-        cr = conc[np.minimum(idx + 1, self._n_grid - 1)]
-        with np.errstate(divide="ignore"):
-            # -inf/+inf at the 0/1 ends keep the dilute/saturated tails reachable
-            ua = np.where(cl <= 0.0, -np.inf, se.logit(np.clip(cl, 1e-300, 1.0)))
-            ub = np.where(cr >= 1.0, np.inf, se.logit(np.clip(cr, 0.0, 1.0 - 1e-16)))
-
-        u = np.clip(se.logit(np.clip(conc[idx], 1e-15, 1.0 - 1e-15)), ua, ub)
+        u = se.logit((conc[cell] + conc[cell + 1]) / 2)
         h2 = self._fd2
         for _ in range(self._n_newton):
             c = se.expit(u)
-            fp = fe_prime(c)
             fpp = (fe(c + h2) - 2 * fe(c) + fe(c - h2)) / (h2 * h2)
-            g = fp + kT * u - flat                  # stationarity residual f'(c) = dmu
+            g = fe_prime(c) + kT * u - flat[row]    # stationarity residual f'(c) = dmu
             gp = fpp * (c * (1.0 - c)) + kT          # dg/du
-            u = np.clip(u - g / gp, ua, ub)
-        c_newton = np.clip(se.expit(u), a, b)
+            lo, hi = np.where(g < 0, u, lo), np.where(g < 0, hi, u)
+            step = u - g / gp
+            bisected = se.logit((se.expit(lo) + se.expit(hi)) / 2)
+            u = np.where((gp > 0) & (step >= lo) & (step <= hi), step, bisected)
+        c = se.expit(u)
 
-        # keep the lowest objective among the polished point and the two cell
-        # edges, so a minimum sitting exactly on a cell/range boundary is taken
-        # as-is rather than chased past it by Newton
-        cands = np.stack([c_newton, cl, cr])
-        vals = np.stack([obj(c_newton), obj(cl), obj(cr)])
-        best = vals.argmin(axis=0)
-        c = np.take_along_axis(cands, best[None, :], axis=0)[0]
-        phi = np.take_along_axis(vals, best[None, :], axis=0)[0]
+        # lowest objective per dmu among its polished minima and its grid node
+        row = np.concatenate([np.arange(flat.size), row])
+        c = np.concatenate([c_node, c])
+        vals = fe(c) - T * S(c) - flat[row] * c
+        order = np.lexsort((vals, row))
+        best = order[np.unique(row[order], return_index=True)[1]]
+        phi, c = vals[best], c[best]
         return phi.reshape(np.shape(dmu)), c.reshape(np.shape(dmu))
 
     @lru_cache(maxsize=512)
