@@ -134,7 +134,7 @@ Every phase obeys a scalar-in/scalar-out, shape-preserving contract;
   First derivative from `fe.deriv()`, second by finite difference at `_fd2 = 1e-3`;
   `c = -∂phi/∂dmu` holds to ~1e-6.
   `_find_phi_c_cached` (`lru_cache` keyed on both arrays' `(shape, tobytes())`) lets `semigrand_potential` and `concentration` share one solve.
-  Known limitation (#563): within ~1e-9 eV of a gap's coexistence `mu*`, `concentration` can return a grid node that is neither branch's minimum.
+  Known limitation (#563, fix open as PR #646): the basin is picked by the lowest grid node before the polish, so near a gap's coexistence `mu*` `concentration` can return the metastable branch — off by the full gap width, and #646 measures that happening up to ~1e-6 eV from `mu*` for a sub-regular solution.
   `concentration_range` and `maximum_extrapolation` are mutually exclusive (`ValueError` if both set).
 - `Surface2DInterpolatingPhase(surface_interpolator=...)` (required kwarg) fits one `f(T, c)` surface globally from line phases sampled over `temperature_range`, then reuses the Fast solver on `FittedSurface.slice_at(T)`.
 - `pointdefects.py`: `AbstractPointDefect`, `ConstantPointDefect`, `PointDefectedPhase` (host line phase + sublattices, with `site_fractions(T, dmu)`), and the sublattice models.
@@ -392,7 +392,8 @@ check open PRs before starting anything adjacent.
   #622 (pin `len(coefficients) == nparam` for `PolyFit`);
   #625 (extract the point-cleaning prologue of `AbstractPolyMethod.make`);
   #627 (move the excess-free-energy label anchors into `labels.py`);
-  #634 (validate sublattices in `PointDefectedPhase` at construction — repeated `sublattice` indices, `sublattice_fraction` summing above 1).
+  #634 (validate sublattices in `PointDefectedPhase` at construction — repeated `sublattice` indices, `sublattice_fraction` summing above 1);
+  #646 (for #563 — bracket every grid minimum of `FastInterpolatingPhase`, polish each, and compare the polished minima).
 
 ## Non-goals and settled decisions
 
