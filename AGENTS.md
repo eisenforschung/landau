@@ -322,6 +322,12 @@ Every phase obeys a scalar-in/scalar-out, shape-preserving contract;
   `Refiner`, `FittedSurface`, `NumericalDerivative` and `PolynomialInterpolation` (plain classes, not dataclasses) are hooked through the same `landau_digest`.
   `_hash` is a `cached_property`, not a dataclass field, so dataclass-walking digests don't fold in Python's per-process hash salt.
 
+### `skills/landau-web/`
+
+- An agent skill that puts landau into a web page: `landau_page.py` bundles Pyodide with landau and its dependencies and writes a page from a CSV of free energies.
+  `page.py` is the Python that runs in the page;
+  it uses only landau's public API and also runs in ordinary Python.
+
 ## Tests
 
 - `tests/unit/` mirrors the package (`interpolate/`, `phases/`, `plot/` subdirectories);
