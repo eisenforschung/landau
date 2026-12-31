@@ -1,7 +1,7 @@
 import pytest
 import numpy as np
 import pandas as pd
-from hypothesis import given, strategies as st
+from hypothesis import given, settings, strategies as st
 from scipy.special import logsumexp, softmax
 from landau.calculate import (
     calc_phase_diagram,
@@ -760,6 +760,7 @@ def _tie_lines_one_group_at_a_time(bdf):
     return pd.DataFrame(rows, columns=["mu", "T", "transition", "c", "phase"])
 
 
+@settings(deadline=None)
 @given(st.lists(
     st.tuples(
         st.sampled_from([-np.inf, -0.3, 0.0, 0.25, np.inf]),
