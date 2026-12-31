@@ -99,7 +99,7 @@ sphinx-build -b html docs docs/_build/html               # docs, needs .[docs]
 python tests/integration/testplots.py --only 2d_basics 2d_toy --poly-method fasttsp   # PNGs → tests/integration/_plots/
 ```
 
-Python `>=3.11,<3.14`.
+Python `>=3.11,<3.15`.
 
 ## Architecture
 
