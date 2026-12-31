@@ -370,10 +370,13 @@ def _integer_distances(dm: np.ndarray, max_value: int | None = None) -> np.ndarr
     `max_value` and the largest distance is scaled to it instead, so the whole integer range resolves the distances
     and large distances stay large.  Every positive distance rounds to at least 1, so distinct points never become
     coincident; only differences below the integer resolution are lost.  Zeros stay zero.
+
+    The dtype is int64 on every platform: numpy's default integer has 32 bits on WebAssembly, where unbounded distances
+    and the tour lengths summed from them overflow.
     """
     positive = dm > 0
     scale = 1 / dm[positive].min() if max_value is None else max_value / dm.max()
-    return np.where(positive, np.maximum(np.round(dm * scale), 1), 0).astype(int)
+    return np.where(positive, np.maximum(np.round(dm * scale), 1), 0).astype(np.int64)
 
 
 # fast_tsp >= 0.2 rejects distance matrices with entries above this.
