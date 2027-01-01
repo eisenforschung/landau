@@ -3,6 +3,29 @@
 Notable changes to **landau.py**, newest first. Per-PR detail lives in the
 [GitHub releases](https://github.com/eisenforschung/landau/releases).
 
+## [1.21.0](https://github.com/eisenforschung/landau/compare/1.20.1...1.21.0) (2027-01-01)
+
+
+### Features
+
+* support Python 3.14 ([#648](https://github.com/eisenforschung/landau/issues/648)) ([32c6410](https://github.com/eisenforschung/landau/commit/32c6410ce463ff7369b509ac18ae21e0e0b3495d))
+
+
+### Bug Fixes
+
+* **interpolate:** differentiate a Redlich-Kister curve without interaction parameters ([#653](https://github.com/eisenforschung/landau/issues/653)) ([bff576e](https://github.com/eisenforschung/landau/commit/bff576e78ebf13cb6874d75d2e10b0655f6cccd6))
+* **interpolate:** reject duplicate concentrations in Redlich-Kister fits ([#621](https://github.com/eisenforschung/landau/issues/621)) ([7f97210](https://github.com/eisenforschung/landau/commit/7f97210159a9662304c14a754d31d08e8f2c1177))
+* **phases:** compare the branches of a miscibility gap at their minima ([#646](https://github.com/eisenforschung/landau/issues/646)) ([f3f1e5c](https://github.com/eisenforschung/landau/commit/f3f1e5cfda2098aa54791842f9c1a2c15b765d52))
+* **plot:** fix mathtext labels in layered SVG and the interactive example's readout ([#657](https://github.com/eisenforschung/landau/issues/657)) ([3c02405](https://github.com/eisenforschung/landau/commit/3c02405c501b6778b52cc0c2e5236c412d0edb11))
+* **pointdefects:** validate sublattices in PointDefectedPhase ([#634](https://github.com/eisenforschung/landau/issues/634)) ([95ec32d](https://github.com/eisenforschung/landau/commit/95ec32d652565d961e0504e1f5f9009a24f4df85))
+* **poly:** keep TSP distances in 64 bits on every platform ([#649](https://github.com/eisenforschung/landau/issues/649)) ([adf8c4d](https://github.com/eisenforschung/landau/commit/adf8c4d6845ac8e9dad4cd154bd6c4f706937120))
+
+
+### Performance Improvements
+
+* **calculate:** cluster_T_c from Delaunay edges and connected components ([#636](https://github.com/eisenforschung/landau/issues/636)) ([1f38143](https://github.com/eisenforschung/landau/commit/1f38143c2540bd7141dd59a7e406fd87b731a469))
+* **plot:** measure label text without rendering the figure ([#641](https://github.com/eisenforschung/landau/issues/641)) ([ae6376e](https://github.com/eisenforschung/landau/commit/ae6376e25ff4d041f386aab712cd57216ef63112))
+
 ## [1.20.1](https://github.com/eisenforschung/landau/compare/1.20.0...1.20.1) (2026-12-01)
 
 
