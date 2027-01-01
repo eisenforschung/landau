@@ -99,7 +99,7 @@ const receive=({data:d})=>{
   if(d.fn==='read'){$('messages').replaceChildren();if(d.out.error)return note(d.out.error,true);info=d.out;controls();draw();return}
   busy=false;$('fig').classList.remove('busy');$('messages').replaceChildren();
   if(d.out.error)note(d.out.error,true);
-  else{$('fig').innerHTML=d.out.svg;calibrate();boundaries=d.out.boundaries;for(const n of d.out.notes)note(n);
+  else{$('fig').innerHTML=d.out.svg;calibrate();boundaries=d.out.boundaries;
     const h=d.out.transitions;$('transitions').replaceChildren(...(h.rows.length?[el('thead',{},el('tr',{},...h.columns.map(c=>el('th',{textContent:c})))),el('tbody',{},...h.rows.map(r=>el('tr',{},...r.map(c=>el('td',{textContent:plain(c)})))))]:[el('tbody',{},el('tr',{},el('td',{textContent:'None in this temperature range.'})))]))}
   $('status').textContent='Last calculation: '+d.s.toFixed(1)+' s';window.drawn=(window.drawn||0)+1;
   if(again){again=false;draw()}
@@ -107,7 +107,11 @@ const receive=({data:d})=>{
 // Position under the pointer, from the tick positions that landau writes into the SVG
 let ax=null;
 const calibrate=()=>{const f=(k,h)=>{const t=[...$('fig').querySelectorAll('.landau-'+k+'tick[data-value]')].map(g=>{const b=g.getBoundingClientRect(),o=$('fig').getBoundingClientRect();return[+g.dataset.value,(h?b.left+b.width/2-o.left:b.top+b.height/2-o.top)/o.width]}).sort((a,b)=>a[0]-b[0]);if(t.length<2)return null;const a=t[0],b=t.at(-1);return p=>a[0]+(p-a[1])*(b[0]-a[0])/(b[1]-a[1])};const x=f('x',true),y=f('y',false);ax=x&&y?{x,y}:null};
-$('fig').addEventListener('pointermove',e=>{if(!info||!ax)return;const o=$('fig').getBoundingClientRect(),x=ax.x((e.clientX-o.left)/o.width),y=ax.y((e.clientY-o.top)/o.width),g=e.target.closest('[data-phases],[data-phase]');
+$('fig').addEventListener('pointermove',e=>{if(!info||!ax)return;
+  // no readout outside the axes
+  const a=$('fig').querySelector('#ax0-background-0').getBoundingClientRect();
+  if(e.clientX<a.left||e.clientX>a.right||e.clientY<a.top||e.clientY>a.bottom){$('read').textContent='';return}
+  const o=$('fig').getBoundingClientRect(),x=ax.x((e.clientX-o.left)/o.width),y=ax.y((e.clientY-o.top)/o.width),g=e.target.closest('[data-phases],[data-phase]');
   const names=g?(g.dataset.phases?[...new Set(JSON.parse(g.dataset.phases))].join(' + '):g.dataset.phase):'';
   $('read').textContent=(names?plain(names)+', ':'')+(view==='cT'?'c = '+x.toFixed(3)+', T = '+y.toFixed(0)+' K':view==='muT'?'Δμ = '+x.toFixed(3)+' eV, T = '+y.toFixed(0)+' K':view==='F'?'c = '+x.toFixed(3)+', '+y.toFixed(3)+' eV/atom':'T = '+x.toFixed(0)+' K, '+y.toFixed(3)+' eV/atom')});
 for(const i of ['tmin','tmax','tcut'])$(i).addEventListener('change',draw);
