@@ -528,6 +528,9 @@ class RedlichKisterInterpolation(Interpolation):
     @staticmethod
     def _eval_mix_derivative(x, *L):
         x_arr = np.asarray(x, dtype=float)
+        if not L:
+            # terminals alone: there is no mixing term to differentiate
+            return _scalarize(np.zeros(x_arr.shape))
         flat = x_arr.ravel()
         pre = flat * (1 - flat)
         xi = 2 * flat - 1
