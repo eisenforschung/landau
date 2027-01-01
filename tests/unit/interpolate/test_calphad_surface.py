@@ -78,6 +78,19 @@ def test_recovers_in_family_surface():
         np.testing.assert_allclose(surface.slice_at(Tq)(cg), Hq, atol=RECOVER_ATOL)
 
 
+@pytest.mark.parametrize("nc, repeated", [(4, 0), (4, 1), (2, 0)])
+def test_duplicate_concentrations_raise(nc, repeated):
+    """Terminal and interior duplicates alike, also on isotherms of terminals only, which
+    never hand the repeated sample to :class:`RedlichKister`."""
+    T, c, _, cg = _grid(nc=nc)
+    H = _calphad_surface(T, c, f0_lin=_F0, df_lin=_DF, L_lin=_L)
+    again = c == cg[repeated]
+    with pytest.raises(ValueError, match="unique concentrations"):
+        CalphadSurface2DInterpolator().fit(
+            np.concatenate([T, T[again]]), np.concatenate([c, c[again]]), np.concatenate([H, H[again]])
+        )
+
+
 def test_slice_is_redlich_kister_with_analytic_derivative():
     """Each fixed-T slice is a :class:`RedlichKisterInterpolation` whose analytic
     c-derivative matches a central difference of the slice."""
