@@ -99,7 +99,7 @@ sphinx-build -b html docs docs/_build/html               # docs, needs .[docs]
 python tests/integration/testplots.py --only 2d_basics 2d_toy --poly-method fasttsp   # PNGs → tests/integration/_plots/
 ```
 
-Python `>=3.11,<3.14`.
+Python `>=3.11,<3.15`.
 
 ## Architecture
 
@@ -393,7 +393,10 @@ check open PRs before starting anything adjacent.
   #622 (pin `len(coefficients) == nparam` for `PolyFit`);
   #625 (extract the point-cleaning prologue of `AbstractPolyMethod.make`);
   #627 (move the excess-free-energy label anchors into `labels.py`);
-  #634 (validate sublattices in `PointDefectedPhase` at construction — repeated `sublattice` indices, `sublattice_fraction` summing above 1).
+  #634 (validate sublattices in `PointDefectedPhase` at construction — repeated `sublattice` indices, `sublattice_fraction` summing above 1);
+  #646 (for #563 — bracket every grid minimum of `FastInterpolatingPhase`, polish each, and compare the polished minima);
+  #649 (cast `_integer_distances` to `np.int64` — numpy's default int has 32 bits on Pyodide, where the unbounded python-tsp matrix overflows);
+  #650 (adds `skills/landau-web/`, an agent skill for a Pyodide page that computes and plots a phase diagram in the browser; no library changes).
 
 ## Non-goals and settled decisions
 
