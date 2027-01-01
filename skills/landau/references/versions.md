@@ -31,11 +31,10 @@ numerics were stable from 1.14 to 1.18, while the frame's annotations
 
 ## Practice
 
-- **Pin the version** in your environment, and put `landau.__version__` in any
-  cache key for diagram frames.
+- **Pin the version** in your environment.
 - **Upgrade with an A/B.** Recompute a few diagrams from the same cached
   free-energy arrays under both versions and compare the stable phase per grid
-  point and the invariant temperatures. Then bump your cache version.
+  point and the invariant temperatures.
 - If you install a newer landau with pip over a conda or pixi environment,
   record it in the environment spec. A later solver run can silently put back
   the old version, or leave a mixed install where the dist-info and the code
@@ -45,8 +44,5 @@ numerics were stable from 1.14 to 1.18, while the frame's annotations
   min_c_width=)`, `show=` on the 1-D plotters,
   `CalphadSurface2DInterpolator(terminal_sgte_order=)`, and the point-defect
   classes imported from `landau.phases` (import from `landau.phases.pointdefects`).
-- `landau.calculate.find_one_point(p1, p2, potential, bracket)` is still
-  importable, but only as a re-export of the private `refine._find_one_point` (a
-  `root_scalar` on the difference of two potentials). It is not public API.
-  Prefer `calc_phase_diagram(..., mu=0.0)` for a same-composition crossing,
-  which also checks that no third phase undercuts the pair.
+- For a same-composition crossing use `calc_phase_diagram(..., mu=0.0)`, which
+  also checks that no third phase undercuts the pair.

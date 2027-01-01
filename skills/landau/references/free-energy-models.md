@@ -20,7 +20,7 @@ fixed T. A third kind, `SurfaceInterpolator`, fits `f(T, c)` at once.
 | `RedlichKister(n)` or `("auto")` | c | basis `c(1−c)·(2c−1)^k`, linear least squares, terminals required | — | the default for solution phases with both terminals |
 
 `TemperatureDependentLinePhase` defaults to `SGTE(3)`. That is a CALPHAD
-convention, not a recommendation for computed data, so always pass `interpolator=`.
+convention, not a recommendation for computed data, so pass `interpolator=` explicitly.
 
 `SGTE`, `PolyFit`, `RedlichKister` and `CalphadSurface2DInterpolator` accept
 `"auto"` as the parameter count since 1.20 (leave-one-out selection). Since 1.20.1
@@ -32,7 +32,7 @@ measured on 1.18 or older, so re-check your own.
 - **SGTE(3) residuals of 2–5 meV/atom moved melting points by 50–190 K.**
   `PolyFit(8)` on the same dense QHA data stayed within a few K. A transition
   shifts by about `δF/ΔS`. Look at `check_interpolation(plot_error=True)` and
-  compare residuals with your error budget, not with "looks fine".
+  compare residuals with your error budget.
 - **PolyFit(8) on short QHA windows** went to −2·10⁷ eV/atom and +16.7 eV/atom
   a few hundred K outside the data. The first visible symptom was
   `ValueError: chemical potential range degenerate` from `guess_mu_range`, which
@@ -54,10 +54,10 @@ measured on 1.18 or older, so re-check your own.
   *excess* over the terminal chord rather than F itself (see the liquid section
   below), or extend the data.
 - **Whitney with a T = 0 point** oscillates across the gap (±5–9 meV/atom at
-  50–250 K). Do not mix a 0 K point into a Whitney fit; use the anchored SGTE below.
-- **Never splice two data sources** (e.g. QHA below and MD above) into one
-  `F(T)` array. That produced entropy jumps of up to 0.28 kB. Pick one source
-  per phase, or anchor one to the other properly.
+  50–250 K). Fit a 0 K point with the anchored SGTE below.
+- **Use one data source per phase's `F(T)` array**, or anchor one source to the
+  other properly. Splicing QHA below onto MD above produced entropy jumps of up
+  to 0.28 kB.
 
 ### Classical-MD solids: anchor F(0) to the relaxed 0 K energy
 
@@ -106,8 +106,8 @@ phase = TemperatureDependentLinePhase("AB2", 2/3, temperatures=np.r_[0.0, T],
   `F(0) = E0 + ZPE` and `S → 0` as T → 0. For those, use
   `PhonopyQuasiHarmonicPhase`, or a polynomial fit that stays inside its data
   (upstream #427).
-- Do not add `(0, E0)` as an ordinary sample to a free SGTE or Whitney fit.
-  Least squares effectively ignores it, and Whitney oscillates.
+- Use `AnchoredSGTE` for a `(0, E0)` sample. A free SGTE fit effectively ignores
+  it, and Whitney oscillates.
 
 ## Melting and boiling points (unary)
 
@@ -125,6 +125,9 @@ Tm = get_transitions(df)["T"].unique()
   at each T, and you get the polymorphic transitions for free.
 
 ## Solution phases from a composition grid
+
+`Surface2DInterpolatingPhase` (below) is the default. The per-temperature
+`FastInterpolatingPhase` reproduces each input exactly and is the cross-check.
 
 ```python
 liq = FastInterpolatingPhase("liquid", [line(f"L{c}", c, T_c, F_c) for c in grid])   # add_entropy=False
@@ -184,12 +187,10 @@ A pattern that reproduced every input exactly at every T:
   - Pass `terminal_interpolator=WhitneyTemperatureInterpolator()` (1.13+) when
     the surface is evaluated below the terminals' data.
   - `num_temperature_samples=40` is coarse.
-- **`WhitneySurface2DInterpolator`: avoid** (deprecation proposed upstream, #531).
-  - It is an isotropic RBF on raw `(T in K, c)`.
-  - Its default `smoothing=1e-3` does not interpolate.
-  - It gave spurious `d²f/dc² < 0` inside the data.
-  - Diagrams ran 8–19× slower.
-  - Rescaling T moved invariants by 4–10 K.
+- **Prefer the two surfaces above over `WhitneySurface2DInterpolator`**
+  (deprecation proposed upstream, #531). That one is an isotropic RBF on raw
+  `(T in K, c)`: it showed spurious `d²f/dc² < 0` inside the data, ran diagrams
+  8–19× slower, and moved invariants by 4–10 K when T was rescaled.
 - **`SoftplusSurface2DInterpolator`** gives convex fixed-T slices by
   construction, with no terminals required. It is suited to intermetallics with a
   narrow well; `knee_bounds=` needs 1.16+.
@@ -204,7 +205,7 @@ A pattern that reproduced every input exactly at every T:
   SGTE, and keep the run's T window as metadata.
 - **QHA/phonons** (`F(0) = E0 + ZPE`): prefer `PhonopyQuasiHarmonicPhase`,
   which evaluates `min_V[E(V) + F_vib(V,T)]` exactly. Otherwise use a polynomial
-  inside the data. Avoid SGTE, whose divergent low-T entropy violates the third law.
+  inside the data. SGTE's divergent low-T entropy violates the third law.
 - **0 K DFT or MLIP energies of ordered compounds**: use a `LinePhase` with
   `line_entropy=0` for a ground-state hull only. Add vibrational free energy
   before claiming any temperature.

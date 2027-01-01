@@ -2,14 +2,14 @@
 name: landau
 description: >-
   Use the Python package landau (github.com/eisenforschung/landau, docs at
-  landau.readthedocs.io) for binary-alloy thermodynamics: phase diagrams, phase
+  landau.readthedocs.io) for unary and binary-alloy thermodynamics: phase diagrams, phase
   boundaries, melting and boiling points, solidus, liquidus and solvus lines,
   miscibility gaps, eutectic, peritectic and congruent invariants,
   common-tangent constructions and semi-grand-canonical equilibria. Also use it
   to turn free energies F(T) or F(T, c) into a diagram, whether they come from
   MD thermodynamic integration (calphy and similar), quasi-harmonic or phonon
   calculations, DFT, CALPHAD-style parametrisations or toy models. Read this
-  BEFORE you hand-roll a crossing or tangent solve, a melting-point bisection, an
+  BEFORE you write a crossing or tangent solve, a melting-point bisection, an
   F(T) fit or a phase-boundary tracer, and before trusting a landau diagram built
   from computed data. Triggers: "landau", "phase diagram", "melting point",
   "liquidus", "solidus", "solvus", "miscibility gap", "common tangent",
@@ -20,12 +20,11 @@ description: >-
 
 # landau: phase diagrams from free energies
 
-landau computes equilibria of a **binary** system in the (semi-)grand-canonical
+landau computes equilibria of a **unary and binary** system in the (semi-)grand-canonical
 ensemble. You give each phase a free-energy model. landau finds the stable phase
 at every `(T, Δμ)`, root-finds the exact phase boundaries and invariants, and
 draws the diagram. If the question is "which phase is stable here?" or "where do
-these two curves cross?", use landau rather than writing your own tangent or
-crossing solver: its refiners are exact for the model you give it.
+these two curves cross?", use landau's solvers: its refiners are exact for the model you give it.
 
 `pip install landau` (Python `>=3.11,<3.15` from 1.21, `<3.14` before; it is also on conda-forge). Optional
 extras: `fast-tsp` (better phase polygons, recommended), `ase`, `phonopy`.
@@ -36,8 +35,8 @@ Check `landau.__version__` first, since behaviour changed between 1.11 and 1.21
 
 1. **Line phases** have a fixed composition and a free energy `F(T)`. Your
    computed data enter here.
-2. **Solution phases** combine several line phases into `f(c)` at each `T`,
-   with ideal mixing entropy handled explicitly.
+2. **Solution phases** combine several line phases into one `f(T, c)`, with
+   ideal mixing entropy handled explicitly.
 3. **`calc_phase_diagram`** samples a `(T, Δμ)` grid, marks the phase with the
    lowest semi-grand potential `φ = f − Δμ·c` as stable, and then **refines**
    (root-finds) the boundaries. It returns a pandas DataFrame, and every plot
@@ -45,8 +44,8 @@ Check `landau.__version__` first, since behaviour changed between 1.11 and 1.21
 
 **Units:** free energy in **eV/atom**, `T` in **K**, `Δμ` in **eV**. `c` is the
 fraction of the *second* species (`c = 0` is pure A). `from landau.phases import kB`
-is Boltzmann's constant in eV/K. Everything is per atom: per-formula-unit or
-per-cell energies give a diagram that looks plausible and is wrong.
+is Boltzmann's constant in eV/K. Everything is per atom: convert
+per-formula-unit and per-cell energies first.
 
 ## Core workflow (computed F(T) data)
 
@@ -57,7 +56,8 @@ for v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
 
 import numpy as np
 import matplotlib.pyplot as plt
-from landau import TemperatureDependentLinePhase, FastInterpolatingPhase, LinePhase
+from landau import (TemperatureDependentLinePhase, Surface2DInterpolatingPhase,
+                    CalphadSurface2DInterpolator, LinePhase)
 from landau.interpolate import WhitneyTemperatureInterpolator
 from landau.calculate import calc_phase_diagram, guess_mu_range
 from landau.plot import plot_phase_diagram
@@ -71,10 +71,16 @@ def line(name, c, T, F, n=240):
     return TemperatureDependentLinePhase(name, fixed_concentration=c,
                                          temperatures=T[i], free_energies=F[i], interpolator=W)
 
+surface = CalphadSurface2DInterpolator(terminal_interpolator=W)  # needs runs at c=0 and c=1
+
+def solution(name, runs, **kw):
+    members = [line(f"{name}{c}", c, T, F) for c, T, F in runs]
+    return Surface2DInterpolatingPhase(name, members, surface_interpolator=surface, **kw)
+
 # MD free energies of disordered cells already contain the ideal mixing entropy -> add_entropy=False
-liquid = FastInterpolatingPhase("liquid", [line(f"L{c}", c, T, F) for c, T, F in liquid_runs])
+liquid = solution("liquid", liquid_runs)
 # 0 K / ordered-cell energies lack it -> add_entropy=True
-fcc = FastInterpolatingPhase("fcc", [line(f"fcc{c}", c, T, F) for c, T, F in fcc_runs], add_entropy=True)
+fcc = solution("fcc", fcc_runs, add_entropy=True)
 compound = line("AB2", 2/3, T_ab2, F_ab2)  # stoichiometric compound: a bare line phase
 phases = [liquid, fcc, compound]
 
@@ -95,16 +101,16 @@ Before you believe the diagram, run the checks under **Verification** below.
 | class | use for |
 |---|---|
 | `LinePhase(name, fixed_concentration, line_energy, line_entropy=0)` | analytic `F = E − T·S`; toy models, quick tests |
-| `TemperatureDependentLinePhase(name, fixed_concentration, temperatures, free_energies, interpolator=SGTE(3))` | **sampled `F(T)`**, the workhorse. Always pass `interpolator=` explicitly; the default is `SGTE(3)` |
-| `FastInterpolatingPhase(name, phases, add_entropy=False, maximum_extrapolation=0, concentration_range=(0,1), interpolator=None)` | **the solution phase**: fits `f(c)` through line phases at each T. Handles miscibility gaps. Default `interpolator` is `RedlichKister(min(5, n))` when c=0 and c=1 are present, otherwise `PolyFit(min(4, n))` |
+| `TemperatureDependentLinePhase(name, fixed_concentration, temperatures, free_energies, interpolator=SGTE(3))` | **sampled `F(T)`**, the workhorse. Pass `interpolator=` explicitly; the default is `SGTE(3)` |
+| `Surface2DInterpolatingPhase(name, phases, surface_interpolator=..., temperature_range=None)` | **the solution phase**: one `f(T, c)` fit over all line phases. Use `CalphadSurface2DInterpolator` with terminals at c=0 and c=1, `SoftplusSurface2DInterpolator` for convex slices without them |
+| `FastInterpolatingPhase(name, phases, add_entropy=False, maximum_extrapolation=0, concentration_range=(0,1), interpolator=None)` | fits `f(c)` through line phases separately at each T; reproduces every input at every T. Handles miscibility gaps. Default `interpolator` is `RedlichKister(min(5, n))` when c=0 and c=1 are present, otherwise `PolyFit(min(4, n))` |
 | `IdealSolution(name, phase1, phase2)` | exact ideal mixing between two terminals (c=0 and c=1 required) |
-| `Surface2DInterpolatingPhase(..., surface_interpolator=...)` | one global `f(T, c)` fit; read `references/free-energy-models.md` before using it |
 | `AsePhase(name, fixed_concentration, thermochem, pressure=None, atoms_per_formula=1)` | ASE `ThermoChem` objects (ideal gas, harmonic); needs `ase` |
 | `PhonopyQuasiHarmonicPhase(...)` | QHA straight from phonopy `ThermalProperties` (≥ 1.12, `phonopy` extra); avoids fitting a sampled `F(T)` |
 | `landau.phases.pointdefects.PointDefectedPhase` | line phase plus point-defect sublattices |
 
 `RegularSolution` and `InterpolatingPhase` are deprecated (since 1.15, removal in
-2.0). Use `FastInterpolatingPhase` with `interpolator=RedlichKister(n)`.
+2.0). Replace them with `FastInterpolatingPhase` and `interpolator=RedlichKister(n)`.
 `SlowInterpolatingPhase` is the brute-force reference, useful for cross-checking.
 `TemperatureDepandantLinePhase` (sic) is a deprecated alias.
 
@@ -185,7 +191,7 @@ boundaries and invariants out of the frame are in `references/api.md`. In short:
    filtering on `border` pick up grid interiors and hull edges. Use refined
    rows, `locus` or `get_transitions`. `df.query("not stable")` is empty unless
    you passed `keep_unstable=True`.
-7. **Redlich–Kister interpolates exactly; it does not smooth.**
+7. **Redlich–Kister interpolates exactly**; pass fewer coefficients to smooth.
    - The fit caps `nparam` at the number of interior compositions, and the
      default is `min(5, n_phases)`. With up to five interior compositions the
      curve therefore goes exactly through every input, noise included.
@@ -202,12 +208,9 @@ boundaries and invariants out of the frame are in `references/api.md`. In short:
    to four orders of magnitude slower with default threading (12 s instead of
    2 ms). Set
    `OMP_NUM_THREADS=1` and the matching OpenBLAS/MKL variables before importing
-   numpy, and never quote a timing taken without them.
-10. **Diagram caches go stale across versions.** The frame's meaning changed:
-    `congruent` loci arrived in 1.14, `f_excess` was redefined in 1.18, and the
-    refiners changed in 1.15–1.18. Put `landau.__version__` in any cache key.
-    Cache on input arrays, not phase objects: closure-backed fits such as
-    Whitney cannot be content-hashed reliably.
+   numpy, and take all timings with them set.
+10. **Cache diagrams with fleche** (`pip install fleche`). landau registers
+    digest hooks for it, and fleche tracks module versions on its own.
 11. **Plotting:**
     - Plotters draw into `ax` (or the current axes) and return `None`.
     - `plot_phase_diagram` sets `ylim` to the data T range. Set your limits

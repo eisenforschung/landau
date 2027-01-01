@@ -72,7 +72,7 @@ class MyLinePhase(AbstractLinePhase):
         return self.model.free_energy(T)
 ```
 
-Return `NaN` where the model is not trustworthy rather than a plausible number.
+Return `NaN` where the model is untrustworthy.
 Then restrict the T grid, or sample the trusted window into a
 `TemperatureDependentLinePhase`. Keep the name unique and the energy per atom.
 
@@ -163,7 +163,7 @@ run with `cores=1`.
   (`-kB(c ln c + (1-c) ln(1-c))`). Use it to add the mixing entropy to data
   that lack it, or to remove it from data that have it.
 - `phase.line_free_energy(T)` and `phase.free_energy(T, c)` evaluate your fitted
-  model anywhere. Use them, not `np.interp` on the raw samples (which clamps at
-  the ends), when comparing curves.
+  model anywhere. Compare curves with these; `np.interp` on the
+  raw samples clamps at the ends.
 - `phase._interpolation.deriv()` (private) returns `dF/dT` as an `Interpolation`
   object. It has no unary minus, so negate the values: `S = -d(T)`.

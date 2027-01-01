@@ -39,8 +39,7 @@ ax=None, color_by=None, cmap=None, norm=None, colorbar=True)`
 
 ## Traps
 
-- **The plotters return `None`.** Do not assign the result and expect a figure.
-  Use `fig, ax = plt.subplots(); plot_phase_diagram(df, ax=ax)`.
+- **The plotters return `None`.** Use `fig, ax = plt.subplots(); plot_phase_diagram(df, ax=ax)`.
 - **`ylim` is set to the frame's T range.** Set your own limits *after* the call,
   and before adding overlays, so the overlays don't move them.
 - **`legend=False` also suppresses the inline labels.** The logic is
@@ -90,9 +89,8 @@ ax.axhspan(T_valid_max, T_hi, facecolor="0.85", hatch="///", edgecolor="0.55",
            alpha=0.6, zorder=8)
 ```
 
-- **Mark data; don't veil non-data.** A translucent veil over unsupported regions
-  washed the diagram out. Thin bars at the run compositions say the same with
-  less ink.
+- **Mark the data.** Thin bars at the run compositions show the support with
+  little ink; a translucent veil over unsupported regions washed the diagram out.
 - **zorder.** landau gives each field `zorder = 1/area`, so values are much
   smaller than 1. Overlays at zorder ≥ 2 sit above every field. Keep labels
   readable with bars at 9–10 and text at 11.
