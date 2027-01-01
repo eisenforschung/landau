@@ -95,6 +95,7 @@ to inspect and post-process.
 
 ## Where Next
 
+- [Interactive example](https://landau.readthedocs.io/en/latest/interactive.html): change the Mg–Ca phase diagram in your browser.
 - [Examples](https://landau.readthedocs.io/en/latest/notebooks.html): all worked notebooks, from the basic concepts to phases built on ASE calculators.
 - [API Reference](https://landau.readthedocs.io/en/latest/api.html): phases, interpolators, refiners and plotting.
 - [Caching with fleche](https://landau.readthedocs.io/en/latest/fleche.html): reuse expensive diagrams across sessions.

@@ -14,6 +14,7 @@ diagram.
 
 self
 installation
+interactive
 fleche
 api
 notebooks
@@ -120,6 +121,7 @@ to inspect and post-process.
 
 ## Where Next
 
+- [Interactive example](interactive.md): change the Mg–Ca phase diagram in your browser.
 - [Examples](notebooks.rst): all worked notebooks, from the basic concepts to phases built on ASE calculators.
 - [API Reference](api.md): phases, interpolators, refiners and plotting.
 - [Caching with fleche](fleche.md): reuse expensive diagrams across sessions.

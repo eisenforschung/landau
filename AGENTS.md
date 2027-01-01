@@ -343,6 +343,10 @@ Every phase obeys a scalar-in/scalar-out, shape-preserving contract;
 
 Sphinx in `docs/` (myst-nb, furo), built by ReadTheDocs on Python 3.12;
 notebooks under `notebooks/` are included and must carry executed outputs.
+`docs/interactive.md` frames `docs/_interactive/` (`index.html`, `page.py`), which computes the Mg–Ca diagram in the reader's browser with Pyodide from jsDelivr;
+the `build-finished` hook in `docs/conf.py` copies it to `interactive-app/` and adds a landau wheel of the checkout and the CSV thinned from the MgCa notebook's data.
+`tests/unit/test_docs_interactive.py` runs `page.py` in ordinary Python;
+nothing tests the browser side.
 `docs/index.md` and `README.md` carry the same sections and text (example cards, installation, quickstart, pointers, citation), the README with absolute URLs so it renders on PyPI;
 change both together.
 Their figures in `docs/images/` are rendered by `scripts/readme_images.py`, each card from the system of the notebook it links to.
