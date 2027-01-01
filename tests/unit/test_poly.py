@@ -691,6 +691,15 @@ def test_integer_distances_unbounded_normalises_to_smallest_gap():
     np.testing.assert_array_equal(_integer_distances(dm), [[0, 1, 3], [1, 0, 4], [3, 4, 0]])
 
 
+@pytest.mark.parametrize("limit", [None, 65535])
+def test_integer_distances_are_int64(limit):
+    # numpy's default integer has 32 bits on wasm32; 1e10 does not fit there.
+    dm = np.array([[0.0, 1e-10, 1.0], [1e-10, 0.0, 1.0], [1.0, 1.0, 0.0]])
+    out = _integer_distances(dm, limit)
+    assert out.dtype == np.int64
+    assert out.max() == (10**10 if limit is None else limit)
+
+
 def test_integer_distances_bound_scales_largest_to_limit():
     # span / smallest gap = 1e6, far beyond the limit.
     dm = np.array([[0.0, 1e-6, 1.0], [1e-6, 0.0, 1.0], [1.0, 1.0, 0.0]])
