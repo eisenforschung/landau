@@ -175,8 +175,9 @@ def test_volume_minimisation_matches_phonopy_qha(copper, classical):
     G = phase.line_free_energy(T)
     V = phase.equilibrium_volume(T)
     assert np.isfinite(G).all()
-    # two independent equation-of-state fits and minimisations of the same energies
-    assert np.abs(G - reference_G).max() < 1e-8
+    # two independent equation-of-state fits and minimisations of the same energies, each
+    # through scipy's leastsq at its default tolerances, which leaves ~1e-8 eV of noise
+    assert np.abs(G - reference_G).max() < 1e-7
     assert np.abs(V - reference_V).max() / reference_V.mean() < 1e-7
     # and the answer is not a constant the tolerances would also accept
     assert V[-1] - V[0] > 0.05 * V[0]
