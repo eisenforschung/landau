@@ -455,8 +455,7 @@ def _single_linkage_2d(X, distance_threshold):
     """Single-linkage clusters of 2-D points cut at ``distance_threshold``, in O(n log n).
 
     The clusters are the connected components of the graph linking every pair closer than
-    ``distance_threshold`` (strictly, as ``AgglomerativeClustering`` does not merge at or above
-    it).
+    ``distance_threshold``
     The Euclidean minimum spanning tree is a subgraph of the Delaunay triangulation, so the
     triangulation's short edges give the same components as all pairs.
     Clusters are numbered by first appearance in ``X``.
@@ -496,10 +495,7 @@ def _single_linkage_2d(X, distance_threshold):
 def cluster_T_c(dd, *, distance_threshold) -> pd.Series:
     """Cluster points by (T, c) coordinates; used by cluster_phase.
 
-    Single-linkage clustering, the same partition as scikit-learn's
-    ``AgglomerativeClustering(linkage="single", distance_threshold=...)``, computed from the
-    Delaunay triangulation of the points.
-    Cluster ids are numbered by first appearance in ``dd``.
+    Single-linkage clustering; cluster ids are numbered by first appearance in ``dd``.
 
     Args:
         dd: DataFrame with columns 'T' and 'c'.
