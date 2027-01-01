@@ -624,6 +624,15 @@ def test_minor_ticks_grid_and_titles(ct_figure):
     assert elements["figure-title-suptitle"] == {"class": "landau-title", "data-layer": "title"}
 
 
+def test_mathtext_runs_have_a_fallback_and_read_in_order():
+    fig, ax = plt.subplots()
+    ax.set_title("Mg$_2$Ca")
+    root, _, _ = _save(fig)
+    plt.close(fig)
+    (title,) = [t for t in root.iter(f"{SVG}text") if "".join(t.itertext()) == "Mg2Ca"]
+    assert all(run.get("style").endswith("', sans-serif") for run in title.findall(f"{SVG}tspan"))
+
+
 def test_text_as_paths(ct_figure):
     """Labels are then glyph outlines and keep matplotlib's own outline: two copies, the first stroked."""
     root, _, _ = _save(ct_figure, text_as_text=False)

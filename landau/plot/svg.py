@@ -276,7 +276,9 @@ def save_layered_svg(
             runs gets a stroke-only ``<text class="landau-outline">`` under
             it instead, so its group holds the text twice and ``data-phase``
             is the name to read.  The file then depends on the viewer having
-            the fonts.  ``False`` leaves ``svg.fonttype`` as it is configured.
+            the fonts: mathtext glyphs are positioned for matplotlib's font
+            and fall back to a generic family, spaced less evenly, without it.
+            ``False`` leaves ``svg.fonttype`` as it is configured.
         inkscape: Mark every layer group as an Inkscape layer.
         coexistence: Add the two-phase regions and phase boundaries of every
             2d phase diagram in the figure (see :mod:`landau.plot.svg`).
@@ -325,6 +327,8 @@ def save_layered_svg(
             artist.remove()
 
     root = ET.fromstring(buffer.getvalue())
+    if text_as_text:
+        _fix_glyph_runs(root)
     layout = _Layout(session, id_prefix, inkscape)
     elements = layout.apply(root)
     if id_prefix:
@@ -340,6 +344,42 @@ def save_layered_svg(
     else:
         Path(fname).write_bytes(out)
     return elements
+
+
+def _fix_glyph_runs(root):
+    """Make the per-glyph ``<tspan>`` runs matplotlib writes for mathtext usable without its fonts.
+
+    Each run names only the font matplotlib laid it out with, so a generic
+    family is appended; positions stay those of that font.  Runs are grouped by
+    font, subscripts last, so they are sorted by ``x`` for the text to read,
+    and be searched, left to right.  Every run is placed absolutely, so the
+    order does not move anything.
+    """
+    for text in root.iter(f"{{{_SVG}}}text"):
+        runs = text.findall(f"{{{_SVG}}}tspan")
+        if not runs:
+            continue
+        for run in runs:
+            run.set("style", re.sub(r"font-family: '([^']*)'(?!,)", _with_generic_family, run.get("style", "")))
+        ordered = sorted(runs, key=lambda run: float(run.get("x", "0").split()[0]))
+        for run in runs:
+            text.remove(run)
+        # indentation between runs renders, and is searched, as a space
+        text.text = None
+        for run in ordered:
+            run.tail = None
+            text.append(run)
+
+
+def _with_generic_family(match) -> str:
+    name = match[1]
+    if "Mono" in name:
+        generic = "monospace"
+    elif ("Serif" in name and "Sans" not in name) or name.startswith(("STIX", "cm")):
+        generic = "serif"
+    else:
+        generic = "sans-serif"
+    return f"{match[0]}, {generic}"
 
 
 def _plain(text) -> str:

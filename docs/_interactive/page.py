@@ -127,8 +127,7 @@ def draw(view, on, shift, tmin, tmax, tcut):
     else:
         plot_phase_diagram(df, ax=ax, element=element, transition_temperatures=True)
     buf = io.BytesIO()
-    # text as paths: the browser need not have matplotlib's fonts, which mathtext glyphs are positioned for
-    save_layered_svg(fig, buf, text_as_text=False, inkscape=False, bbox_inches="tight")
+    save_layered_svg(fig, buf, inkscape=False, bbox_inches="tight")
     plt.close("all")
     svg = buf.getvalue().decode()
     table = df[df["stable"]] if STATE["unary"] else get_transitions(df)
