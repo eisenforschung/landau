@@ -88,7 +88,7 @@ Python `>=3.11,<3.15`.
 ## Map
 
 - `landau/phases/`: `Phase`, line, solution and surface phases (`__init__.py`), `pointdefects.py`, `asewrapper.py`, `quasiharmonic.py`.
-  `FastInterpolatingPhase` is the default solution phase in the code base, `SlowInterpolatingPhase` its test oracle;
+  `FastInterpolatingPhase` and `Surface2DInterpolatingPhase` are the two solution phases, `SlowInterpolatingPhase` the former's test oracle;
   `RegularSolution` and `InterpolatingPhase` are deprecated.
 - `landau/interpolate/`: 1-D and surface interpolators (`basic.py`, `softplus.py`, `whitney.py`).
 - `landau/calculate.py`: `calc_phase_diagram`, `guess_mu_range`, `get_transitions`, clustering.

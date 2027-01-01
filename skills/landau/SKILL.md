@@ -56,8 +56,8 @@ for v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
 
 import numpy as np
 import matplotlib.pyplot as plt
-from landau import (TemperatureDependentLinePhase, Surface2DInterpolatingPhase,
-                    CalphadSurface2DInterpolator, LinePhase)
+from landau import (TemperatureDependentLinePhase, FastInterpolatingPhase,
+                    Surface2DInterpolatingPhase, CalphadSurface2DInterpolator, LinePhase)
 from landau.interpolate import WhitneyTemperatureInterpolator
 from landau.calculate import calc_phase_diagram, guess_mu_range
 from landau.plot import plot_phase_diagram
@@ -71,16 +71,16 @@ def line(name, c, T, F, n=240):
     return TemperatureDependentLinePhase(name, fixed_concentration=c,
                                          temperatures=T[i], free_energies=F[i], interpolator=W)
 
-surface = CalphadSurface2DInterpolator(terminal_interpolator=W)  # needs runs at c=0 and c=1
+def members(name, runs):
+    return [line(f"{name}{c}", c, T, F) for c, T, F in runs]
 
-def solution(name, runs, **kw):
-    members = [line(f"{name}{c}", c, T, F) for c, T, F in runs]
-    return Surface2DInterpolatingPhase(name, members, surface_interpolator=surface, **kw)
-
+# two solution phases, either works for any structure (see "Choosing a phase class")
 # MD free energies of disordered cells already contain the ideal mixing entropy -> add_entropy=False
-liquid = solution("liquid", liquid_runs)
+liquid = FastInterpolatingPhase("liquid", members("L", liquid_runs))
 # 0 K / ordered-cell energies lack it -> add_entropy=True
-fcc = solution("fcc", fcc_runs, add_entropy=True)
+surface = CalphadSurface2DInterpolator(terminal_interpolator=W)  # needs runs at c=0 and c=1
+fcc = Surface2DInterpolatingPhase("fcc", members("fcc", fcc_runs), surface_interpolator=surface,
+                                  add_entropy=True)
 compound = line("AB2", 2/3, T_ab2, F_ab2)  # stoichiometric compound: a bare line phase
 phases = [liquid, fcc, compound]
 
@@ -102,8 +102,8 @@ Before you believe the diagram, run the checks under **Verification** below.
 |---|---|
 | `LinePhase(name, fixed_concentration, line_energy, line_entropy=0)` | analytic `F = E − T·S`; toy models, quick tests |
 | `TemperatureDependentLinePhase(name, fixed_concentration, temperatures, free_energies, interpolator=SGTE(3))` | **sampled `F(T)`**, the workhorse. Pass `interpolator=` explicitly; the default is `SGTE(3)` |
-| `Surface2DInterpolatingPhase(name, phases, surface_interpolator=..., temperature_range=None)` | **the solution phase**: one `f(T, c)` fit over all line phases. Use `CalphadSurface2DInterpolator` with terminals at c=0 and c=1, `SoftplusSurface2DInterpolator` for convex slices without them |
-| `FastInterpolatingPhase(name, phases, add_entropy=False, maximum_extrapolation=0, concentration_range=(0,1), interpolator=None)` | fits `f(c)` through line phases separately at each T; reproduces every input at every T. Handles miscibility gaps. Default `interpolator` is `RedlichKister(min(5, n))` when c=0 and c=1 are present, otherwise `PolyFit(min(4, n))` |
+| `Surface2DInterpolatingPhase(name, phases, surface_interpolator=..., temperature_range=None)` | **solution phase**, one `f(T, c)` fit over all line phases: smooth in T and c. Use `CalphadSurface2DInterpolator` with terminals at c=0 and c=1, `SoftplusSurface2DInterpolator` for convex slices without them |
+| `FastInterpolatingPhase(name, phases, add_entropy=False, maximum_extrapolation=0, concentration_range=(0,1), interpolator=None)` | **solution phase**, fits `f(c)` through line phases separately at each T; reproduces every input at every T. Handles miscibility gaps. Default `interpolator` is `RedlichKister(min(5, n))` when c=0 and c=1 are present, otherwise `PolyFit(min(4, n))` |
 | `IdealSolution(name, phase1, phase2)` | exact ideal mixing between two terminals (c=0 and c=1 required) |
 | `AsePhase(name, fixed_concentration, thermochem, pressure=None, atoms_per_formula=1)` | ASE `ThermoChem` objects (ideal gas, harmonic); needs `ase` |
 | `PhonopyQuasiHarmonicPhase(...)` | QHA straight from phonopy `ThermalProperties` (≥ 1.12, `phonopy` extra); avoids fitting a sampled `F(T)` |

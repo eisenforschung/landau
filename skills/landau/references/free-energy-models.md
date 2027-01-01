@@ -126,8 +126,9 @@ Tm = get_transitions(df)["T"].unique()
 
 ## Solution phases from a composition grid
 
-`Surface2DInterpolatingPhase` (below) is the default. The per-temperature
-`FastInterpolatingPhase` reproduces each input exactly and is the cross-check.
+Two choices, and each cross-checks the other. `FastInterpolatingPhase` fits
+`f(c)` at each T and reproduces every input there. `Surface2DInterpolatingPhase`
+(below) fits one surface, smooth in T.
 
 ```python
 liq = FastInterpolatingPhase("liquid", [line(f"L{c}", c, T_c, F_c) for c in grid])   # add_entropy=False
