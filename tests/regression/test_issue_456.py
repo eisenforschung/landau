@@ -48,7 +48,8 @@ def test_get_polygons_draws_two_disjoint_liquid_polygons():
     df = _load()
     polys = get_polygons(df, poly_method="concave")
     assert sorted(polys.index) == [("liquid", 0), ("liquid", 1)]
-    low, high = (polys[("liquid", 0)], polys[("liquid", 1)])
+    # cluster ids carry no order; tell the fields apart by composition
+    low, high = sorted(polys, key=lambda p: p.get_xy()[:, 0].mean())
     low_c = low.get_xy()[:, 0]
     high_c = high.get_xy()[:, 0]
     # Neither polygon straddles the gap; each stays within its own field.
