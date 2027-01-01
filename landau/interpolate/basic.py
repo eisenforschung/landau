@@ -447,6 +447,12 @@ class SGTEInterpolation(Interpolation):
         return _CallableInterpolation(dG)
 
 
+def _check_unique_concentrations(c):
+    """Raise if one isotherm samples a concentration more than once."""
+    if np.unique(c).size != np.size(c):
+        raise ValueError(f"Redlich-Kister fits need unique concentrations, got {np.sort(c)}")
+
+
 def _redlich_kister_loo(c, f):
     """Leave-one-out errors of the Redlich-Kister fits to one isotherm, and its mixing part.
 
@@ -486,7 +492,7 @@ class RedlichKister(ConcentrationInterpolator):
         """
         Beware: You need to manually remove the entropy if included in f.
         """
-        # FIXME: assumes terminals are unique
+        _check_unique_concentrations(c)
         I = c.argsort()
         f = f[I]
         c = c[I]
@@ -669,6 +675,8 @@ class CalphadSurface2DInterpolator(SurfaceInterpolator):
 
         unique_T = np.unique(T)
         isotherms = [(c[mask], f[mask]) for mask in (np.isclose(T, Ti) for Ti in unique_T)]
+        for ci, _ in isotherms:
+            _check_unique_concentrations(ci)
         num_coeffs = self.num_coeffs
         if num_coeffs == "auto":
             loo, mixing = zip(*(_redlich_kister_loo(ci, fi) for ci, fi in isotherms))

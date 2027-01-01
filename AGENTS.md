@@ -171,7 +171,8 @@ Every phase obeys a scalar-in/scalar-out, shape-preserving contract;
   Closure fits pickle with dill and cloudpickle, not plain `pickle`;
   phases pickle plainly because their cached fits are not part of their state.
   Also `SplineFit` (wraps `UnivariateSpline`, `smoothing=0` interpolates, `degree` clamped to `len(x)-1`), `StitchedFit` (sorts its input, `edge` clamped), `G_calphad`, `_scalarize`.
-  `RedlichKister.fit` is one `numpy.linalg.lstsq` on the mixing basis (under-determined → minimum norm, terminals only → the chord).
+  `RedlichKister.fit` is one `numpy.linalg.lstsq` on the mixing basis (terminals only → the chord).
+  A concentration sampled twice raises `ValueError`, in `RedlichKister.fit` and per isotherm in `CalphadSurface2DInterpolator.fit`.
   Fits do not depend on the units of `x` and `y` (`tests/unit/interpolate/test_units.py`, `benchmarks/fit_units.py`);
   a fitter that raises its input to powers or solves with an absolute tolerance standardises inside `fit`, through `_standardize` (sklearn's `StandardScaler`, returning the array with its shift and scale).
   `PolyFit` solves its ridge regression on standardised `x` and `y`, so `regularizer_strength` is relative;
@@ -401,7 +402,6 @@ check open PRs before starting anything adjacent.
   μ–T polygons have no border points on the μ edges (the synthetic `mu = ±inf` rows are dropped as non-finite), so a trace ending short of the window leaves a sliver at that edge.
 - #81 (analytic SRO models), #33 (fast Legendre transforms), #59 (autodiff `concentration`), #62 (`src/` layout).
 - Smaller open PRs:
-  #621 (average duplicate terminal samples in `RedlichKister.fit`);
   #622 (pin `len(coefficients) == nparam` for `PolyFit`);
   #625 (extract the point-cleaning prologue of `AbstractPolyMethod.make`);
   #627 (move the excess-free-energy label anchors into `labels.py`);

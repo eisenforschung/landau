@@ -49,18 +49,6 @@ def test_RedlichKister_fit_through_the_terminals_alone_is_the_chord(nparam):
     assert isinstance(slope(0.3), float) and slope(0.3) == 0.5
 
 
-def test_RedlichKister_fit_that_is_not_unique_is_the_minimum_norm_solution():
-    """Two parameters through one interior concentration: the fit passes through the mean of
-    the two samples there, and its parameters have no component along the free direction."""
-    c = np.array([0.0, 0.3, 0.3, 1.0])
-    f = np.array([-3.0, -3.2, -3.1, -2.5])
-    fit = RedlichKister(2).fit(c, f.copy())
-    assert fit(0.3) == pytest.approx(-3.15, abs=1e-14)
-    # the basis row at c=0.3 is 0.21 * (1, 2*0.3 - 1); the free direction is orthogonal to it
-    free = np.array([0.4, 1.0])
-    assert fit.rk_parameters @ free == pytest.approx(0, abs=1e-14)
-
-
 def test_eval_mix_derivative_scalar():
     """_eval_mix_derivative at scalar x should match finite-difference gradient of _eval_mix."""
     L = np.array([0.5, -0.3])
@@ -100,3 +88,11 @@ def test_solution_phase_of_the_terminals_alone_is_the_ideal_solution():
     dmu = np.linspace(-0.8, 0.0, 17)
     np.testing.assert_allclose(fast.semigrand_potential(500, dmu), ideal.semigrand_potential(500, dmu), rtol=0, atol=1e-9)
     np.testing.assert_allclose(fast.concentration(500, dmu), ideal.concentration(500, dmu), rtol=0, atol=1e-6)
+
+
+@pytest.mark.parametrize("nparam", [1, "auto"])
+@pytest.mark.parametrize("duplicate", [0.0, 0.5, 1.0])
+def test_RedlichKister_fit_rejects_duplicate_concentrations(duplicate, nparam):
+    c = np.array([0.0, 0.5, 1.0, duplicate])
+    with pytest.raises(ValueError, match="unique concentrations"):
+        RedlichKister(nparam).fit(c, np.array([0.0, -2.0, 1.0, 0.0]))
