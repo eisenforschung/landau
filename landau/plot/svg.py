@@ -351,24 +351,40 @@ def _fix_glyph_runs(root):
 
     Each run names only the font matplotlib laid it out with, so a generic
     family is appended; positions stay those of that font.  Runs are grouped by
-    font, subscripts last, so they are sorted by ``x`` for the text to read,
-    and be searched, left to right.  Every run is placed absolutely, so the
-    order does not move anything.
+    font, subscripts last, so they are split into single glyphs and sorted by
+    ``x`` for the text to read, and be searched, left to right.  Every glyph is
+    placed absolutely, so neither moves anything.
     """
     for text in root.iter(f"{{{_SVG}}}text"):
         runs = text.findall(f"{{{_SVG}}}tspan")
         if not runs:
             continue
+        glyphs = []
         for run in runs:
-            run.set("style", re.sub(r"font-family: '([^']*)'(?!,)", _with_generic_family, run.get("style", "")))
-        ordered = sorted(runs, key=lambda run: float(run.get("x", "0").split()[0]))
+            # the family is a ``font-family`` declaration or, before matplotlib 3.9, ends a ``font`` shorthand
+            run.set("style", re.sub(r"'([^']*)'(?=;|$)", _with_generic_family, run.get("style", "")))
+            glyphs += _split_run(run)
+        ordered = sorted(glyphs, key=lambda glyph: float(glyph.get("x", "0")))
         for run in runs:
             text.remove(run)
         # indentation between runs renders, and is searched, as a space
         text.text = None
-        for run in ordered:
-            run.tail = None
-            text.append(run)
+        for glyph in ordered:
+            glyph.tail = None
+            text.append(glyph)
+
+
+def _split_run(run) -> list:
+    """One ``<tspan>`` per glyph of a run that lists a position for each, as matplotlib before 3.9 writes them."""
+    positions = run.get("x", "").split()
+    if len(positions) < 2:
+        return [run]
+    glyphs = []
+    for char, x in zip(run.text, positions, strict=True):
+        glyph = ET.Element(run.tag, {**run.attrib, "x": x})
+        glyph.text = char
+        glyphs.append(glyph)
+    return glyphs
 
 
 def _with_generic_family(match) -> str:
