@@ -1,6 +1,7 @@
 import numpy as np
 import pytest
 from landau.interpolate import RedlichKister, RedlichKisterInterpolation
+from landau.phases import FastInterpolatingPhase, IdealSolution, LinePhase
 from hypothesis import given, strategies as st
 from hypothesis.extra.numpy import arrays
 
@@ -35,13 +36,17 @@ def test_RedlichKister_fit_is_the_least_squares_solution(L, f0, df, noise):
     assert fit.df == pytest.approx(df, abs=EXACT_ATOL)
 
 
-def test_RedlichKister_fit_through_the_terminals_alone_is_the_chord():
+@pytest.mark.parametrize("nparam", [1, 3, "auto"])
+def test_RedlichKister_fit_through_the_terminals_alone_is_the_chord(nparam):
     c = np.array([0.0, 1.0])
     f = np.array([-3.0, -2.5])
-    fit = RedlichKister(3).fit(c, f.copy())
+    fit = RedlichKister(nparam).fit(c, f.copy())
     assert fit.rk_parameters.shape == (0,)
     grid = np.linspace(0, 1, 11)
     np.testing.assert_allclose(fit(grid), -3.0 + 0.5 * grid, rtol=0, atol=1e-15)
+    slope = fit.deriv()
+    np.testing.assert_array_equal(slope(grid), np.full_like(grid, 0.5))
+    assert isinstance(slope(0.3), float) and slope(0.3) == 0.5
 
 
 def test_RedlichKister_fit_that_is_not_unique_is_the_minimum_norm_solution():
@@ -86,3 +91,12 @@ def test_eval_mix_derivative_hypothesis(L, x):
     fd = (RedlichKisterInterpolation._eval_mix(x + eps, *L) - RedlichKisterInterpolation._eval_mix(x - eps, *L)) / (2 * eps)
     deriv = RedlichKisterInterpolation._eval_mix_derivative(x, *L)
     assert np.isclose(deriv, fd, rtol=1e-3, atol=1e-6)
+
+
+def test_solution_phase_of_the_terminals_alone_is_the_ideal_solution():
+    terminals = [LinePhase("A", 0, -1.0, 1e-4), LinePhase("B", 1, -1.4, 2e-4)]
+    fast = FastInterpolatingPhase("solution", terminals)
+    ideal = IdealSolution("ideal", *terminals)
+    dmu = np.linspace(-0.8, 0.0, 17)
+    np.testing.assert_allclose(fast.semigrand_potential(500, dmu), ideal.semigrand_potential(500, dmu), rtol=0, atol=1e-9)
+    np.testing.assert_allclose(fast.concentration(500, dmu), ideal.concentration(500, dmu), rtol=0, atol=1e-6)
