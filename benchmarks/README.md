@@ -55,6 +55,17 @@ reporting wall-time, speedup, and each solver's error against a dense-grid
 true minimum.  Fast is ~2 orders of magnitude faster and at least as
 accurate (the brute reference's coarse 20-point grid can miss deep wells).
 
+## `bench_label_renderer.py`
+
+```bash
+python benchmarks/bench_label_renderer.py
+```
+
+Fills figures of one to nine panels with a phase diagram each and compares
+`landau.plot.labels._get_renderer`, which lays out the axes before label text
+is measured, with a full `canvas.draw()` in its place: time of the whole plot,
+time in that function, and whether the final images are identical.
+
 ## `cc_sampling_density.py`
 
 ```bash

@@ -99,7 +99,7 @@ sphinx-build -b html docs docs/_build/html               # docs, needs .[docs]
 python tests/integration/testplots.py --only 2d_basics 2d_toy --poly-method fasttsp   # PNGs → tests/integration/_plots/
 ```
 
-Python `>=3.11,<3.14`.
+Python `>=3.11,<3.15`.
 
 ## Architecture
 
@@ -130,17 +130,20 @@ Every phase obeys a scalar-in/scalar-out, shape-preserving contract;
   The suite, testplots and notebooks still construct the deprecated classes — new code should not.
 - `FastInterpolatingPhase` is the default solution phase;
   `SlowInterpolatingPhase` (per-scalar `scipy.optimize.brute`) is the reference oracle it is tested against.
-  Fast: per `T`, evaluate `f(c) = fe(c) - T·S(c)` on a 201-point grid (`_n_grid`), one vectorized `argmin` over `dmu` picks the global basin (handles miscibility gaps), then 6 Newton steps (`_n_newton`) in the logit `u = log(c/(1-c))`, where the entropy term is linear so the polish is well-conditioned from dilute to saturated.
+  Fast: per `T`, evaluate the slope of `f(c) = fe(c) - T·S(c)` on a 201-point grid (`_n_grid`), which brackets every minimum of `f(c) - c·dmu` (both branches of a miscibility gap);
+  each is polished by 6 Newton steps (`_n_newton`, bisecting when a step leaves the bracket) in the logit `u = log(c/(1-c))`, where the entropy term is linear so the polish is well-conditioned from dilute to saturated;
+  the polished minima are then compared, since grid values cannot rank two branches near coexistence.
   First derivative from `fe.deriv()`, second by finite difference at `_fd2 = 1e-3`;
   `c = -∂phi/∂dmu` holds to ~1e-6.
   `_find_phi_c_cached` (`lru_cache` keyed on both arrays' `(shape, tobytes())`) lets `semigrand_potential` and `concentration` share one solve.
-  Known limitation (#563): within ~1e-9 eV of a gap's coexistence `mu*`, `concentration` can return a grid node that is neither branch's minimum.
   `concentration_range` and `maximum_extrapolation` are mutually exclusive (`ValueError` if both set).
 - `Surface2DInterpolatingPhase(surface_interpolator=...)` (required kwarg) fits one `f(T, c)` surface globally from line phases sampled over `temperature_range`, then reuses the Fast solver on `FittedSurface.slice_at(T)`.
 - `pointdefects.py`: `AbstractPointDefect`, `ConstantPointDefect`, `PointDefectedPhase` (host line phase + sublattices, with `site_fractions(T, dmu)`), and the sublattice models.
   `AbstractPointDefectSublattice` is the ABC, with hooks `_site_log_partition(s)` → `L` and `_site_normalization(s)` → `D`, coupled by `D = 1/L'`.
   `PointDefectedPhase` clamps `c` to `[0, 1]` and continues `phi` as the tangent line past each saturation point (`_clamp_fixed_T`, window from `_saturation_window`), so the unbounded LTE model can't drive `phi → -∞` and spuriously win `argmin`;
   a no-op for the bounded models.
+  `PointDefectedPhase.__post_init__` rejects repeated `sublattice` indices (each entry has its own sites, so defects sharing a sublattice go in one entry's `defects`) and `sublattice_fraction`s summing above 1;
+  a sum below 1 is fine, since only sublattices that host defects are listed.
   Block exclusion needs no class: a `PointDefectSublattice` on `sublattice_fraction = η·m` with each defect's `excess_entropy` raised by `kB·ln(1/m)`.
   Only the pre-split names are re-exported from `landau.phases` (`AbstractPointDefect` as alias, `ConstantPointDefect`/`PointDefectSublattice`/`PointDefectedPhase` behind deprecation shims);
   import everything else from `landau.phases.pointdefects`.
@@ -258,6 +261,8 @@ Every phase obeys a scalar-in/scalar-out, shape-preserving contract;
   the polygons keep such vertices, clipped by the axes.
 - `labels.py`: every text-placement helper.
   Imports go one way — `labels` imports from `style` and `svg` but never from `plot/__init__.py`, and `svg` imports from neither.
+  `_get_renderer` returns a renderer for measuring label text without rendering the figure (a draw would cost N² renders across N panels, #640): with no layout engine it applies aspect, axes locators and pending autoscaling itself (`_place_axes`, insets included);
+  with a tight/constrained layout only a draw positions the axes, so it falls back to `fig.draw_without_rendering()`.
 - `style.py`: `theme`, a `Theme` dataclass with `rc` (a validating `mpl.RcParams` subclass) and one dict per drawn element (`phase_boundary`, `metastable`, `tie_line`, `transition_guide`, `transition_tick`, `invariant_marker`, `reference_line`, `region_label`, `curve_label`, `value_label`, `label_outline`) carrying that element's appearance keys (colour, line style, weight, alpha, occasionally a size such as the labels' relative `fontsize`);
   line widths, marker sizes and font sizes otherwise come from `lines.linewidth`/`lines.markersize`/`font.size`, scaled for line-phase markers by the plain field `line_phase_marker_scale`.
   Values derived from fields and rcParams come from `Theme` methods (`stability_dashes`, `reference_line_kwargs`, `line_phase_markersize`);
@@ -334,6 +339,8 @@ Every phase obeys a scalar-in/scalar-out, shape-preserving contract;
 - `tests/integration/testplots.py` is **not** a pytest test: it renders PNGs for visual review.
   The `testplot` PR label or an `@testplot ...` comment renders them in CI (`.github/scripts/testplot_args.py` maps free text to flags with Haiku) and posts them on the PR.
   Inline-attach a render when a PR changes plotting.
+- `.github/workflows/claude-code-review.yml` reviews every PR from this repository (not forks, not bots) once with Claude — when it is opened or leaves draft — and posts findings as inline comments;
+  there is no `@claude` responder, only the separate `@testplot` workflow above.
 - `.hypothesis/` is local state;
   never commit it.
 
@@ -345,6 +352,8 @@ notebooks under `notebooks/` are included and must carry executed outputs.
 change both together.
 Their figures in `docs/images/` are rendered by `scripts/readme_images.py`, each card from the system of the notebook it links to.
 The cards on the landing page are a `sphinx-design` grid.
+The logo and favicon (`docs/_static/logo-light.svg`, `logo-dark.svg`, `favicon.svg` — furo's logos, the favicon, and the README's `<picture>` heading) are written by the last cell of `notebooks/Logo.ipynb`, which computes the mark as a landau phase diagram;
+re-run that notebook to change them, never edit the SVGs by hand.
 
 ## Open design directions
 
@@ -386,7 +395,10 @@ check open PRs before starting anything adjacent.
   #622 (pin `len(coefficients) == nparam` for `PolyFit`);
   #625 (extract the point-cleaning prologue of `AbstractPolyMethod.make`);
   #627 (move the excess-free-energy label anchors into `labels.py`);
-  #634 (validate sublattices in `PointDefectedPhase` at construction — repeated `sublattice` indices, `sublattice_fraction` summing above 1).
+  #634 (validate sublattices in `PointDefectedPhase` at construction — repeated `sublattice` indices, `sublattice_fraction` summing above 1);
+  #646 (for #563 — bracket every grid minimum of `FastInterpolatingPhase`, polish each, and compare the polished minima);
+  #649 (cast `_integer_distances` to `np.int64` — numpy's default int has 32 bits on Pyodide, where the unbounded python-tsp matrix overflows);
+  #650 (adds `skills/landau-web/`, an agent skill for a Pyodide page that computes and plots a phase diagram in the browser; no library changes).
 
 ## Non-goals and settled decisions
 

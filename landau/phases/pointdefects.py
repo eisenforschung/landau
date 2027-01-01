@@ -225,9 +225,22 @@ class PointDefectedPhase(Phase):
     sublattices: list[AbstractPointDefectSublattice]
     """Sublattices and their point defects."""
 
-    def __post_init__(self, *args, **kwargs):
-        # TODO check unique sublattice indices on sublattice objects (or maybe not)
-        pass
+    def __post_init__(self):
+        # Each sublattice entry gets its own sites, so a second entry on the same
+        # index would count those sites twice and drop the site competition
+        # between its defects; put them in one entry's ``defects`` instead.
+        indices = [s.sublattice for s in self.sublattices]
+        duplicates = sorted({i for i in indices if indices.count(i) > 1})
+        if duplicates:
+            raise ValueError(
+                f"sublattice indices must be unique, got {duplicates} more than once; "
+                "put defects that share a sublattice into one sublattice's defects"
+            )
+        # Fractions are per atom of the whole structure, and only sublattices that
+        # host defects are listed, so their sum may fall short of 1 but not exceed it.
+        total = sum(s.sublattice_fraction for s in self.sublattices)
+        if total > 1.0 + 1e-12:
+            raise ValueError(f"sublattice fractions must sum to at most 1, got {total}")
 
     def _raw_phi_c(self, T, dmu):
         """Unclamped semi-grand potential and concentration (sum of the host and

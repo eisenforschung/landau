@@ -24,7 +24,7 @@ authors = [
     { name="Marvin Poul", email="pmrv@posteo.de" },
 ]
 readme = "README.md"
-requires-python = ">=3.11,<3.14"
+requires-python = ">=3.11,<3.15"
 classifiers = [
     "Programming Language :: Python :: 3",
     "Operating System :: OS Independent",
@@ -45,12 +45,12 @@ dependencies = [
 
 [project.optional-dependencies]
 ase = ["ase>=3.21.0"]
-phonopy = ["phonopy>=3,<4.12"]
+phonopy = ["phonopy>=3,<4.15"]
 test = [
     "pytest>=9,<10",
     "hypothesis>=6.71,<7",
     "ase>=3.21.0",
-    "phonopy>=3,<4.12",
+    "phonopy>=3,<4.15",
     "dill>=0.3.8",
     "cloudpickle>=3",
 ]
@@ -71,7 +71,7 @@ docs = [
 ]
 constraints = ["polyfit"]
 python-tsp = ["python-tsp>=0.4.2,<=0.5"]
-fast-tsp = ["fast-tsp>=0.1.4,<=0.2.2"]
+fast-tsp = ["fast-tsp>=0.1.4,<=0.2.3"]
 
 # Digest hooks so landau objects can be passed to fleche-cached functions; loaded by
 # fleche's entry point machinery, landau never imports fleche itself.

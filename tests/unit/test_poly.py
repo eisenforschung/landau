@@ -7,6 +7,7 @@ from landau.poly import (
     AbstractPolyMethod,
     Concave,
     Segments,
+    _clean_points,
     _greedy_stitch,
     _integer_distances,
     _pca_sort_segment,
@@ -449,6 +450,67 @@ def test_make_returns_line_phase_as_linestring():
     assert _c_extent(shape) == pytest.approx(0.0, abs=_GEOM_ATOL)
 
 
+
+def _cleaning_frame(points, with_columns=True):
+    """Frame whose border flag and segment label are functions of each row's point, so alignment is checkable."""
+    pp = np.asarray(points, dtype=float).reshape(-1, 2)
+    df = pd.DataFrame({"c": pp[:, 0], "T": pp[:, 1]})
+    if with_columns:
+        df["border"] = pp[:, 1] > pp[:, 0]
+        df["border_segment"] = np.nan_to_num(np.floor(pp[:, 1]), posinf=-1, neginf=-2).astype(int)
+    return df
+
+
+def test_clean_points_defaults_missing_columns():
+    pp, border, segment = _clean_points(_cleaning_frame([(0.2, 1.0), (0.1, 3.0)], with_columns=False), ["c", "T"])
+    np.testing.assert_array_equal(pp, [[0.1, 3.0], [0.2, 1.0]])
+    assert border.dtype == bool and not border.any()
+    np.testing.assert_array_equal(segment, [1, 1])
+
+
+def test_clean_points_drops_non_finite_before_dedup():
+    points = [(0.3, 2.0), (np.inf, 2.0), (0.1, -np.inf), (0.3, 2.0), (0.2, np.nan), (0.1, 5.0)]
+    pp, border, segment = _clean_points(_cleaning_frame(points), ["c", "T"])
+    np.testing.assert_array_equal(pp, [[0.1, 5.0], [0.3, 2.0]])
+    np.testing.assert_array_equal(border, [True, True])
+    np.testing.assert_array_equal(segment, [5, 2])
+
+
+def test_clean_points_sorts_by_first_variable_only():
+    points = [(0.5, 1.0), (0.1, 9.0), (0.3, 4.0)]
+    pp, _, segment = _clean_points(_cleaning_frame(points), ["T", "c"])
+    np.testing.assert_array_equal(pp, [[1.0, 0.5], [4.0, 0.3], [9.0, 0.1]])
+    np.testing.assert_array_equal(segment, [1, 4, 9])
+
+
+@pytest.mark.parametrize("points", [[], [(np.inf, 1.0), (0.2, -np.inf)]])
+def test_clean_points_returns_none_when_nothing_survives(points):
+    assert _clean_points(_cleaning_frame(points), ["c", "T"]) is None
+
+
+@given(
+    st.lists(
+        st.tuples(
+            st.sampled_from([0.0, 0.25, 0.5, 1.0, np.inf]),
+            st.sampled_from([-1.0, 0.5, 2.0, 7.5, -np.inf, np.nan]),
+        ),
+        max_size=30,
+    )
+)
+def test_clean_points_keeps_arrays_aligned(points):
+    cleaned = _clean_points(_cleaning_frame(points), ["c", "T"])
+    finite = {p for p in points if np.isfinite(p).all()}
+    if not finite:
+        assert cleaned is None
+        return
+    pp, border, segment = cleaned
+    assert {tuple(p) for p in pp} == finite
+    assert len(pp) == len(finite)
+    assert np.all(np.diff(pp[:, 0]) >= 0)
+    np.testing.assert_array_equal(border, pp[:, 1] > pp[:, 0])
+    np.testing.assert_array_equal(segment, np.floor(pp[:, 1]).astype(int))
+
+
 def test_apply_draws_wide_region_exactly():
     # a eutectic liquid: the apex at (0.4, 600) must stay a sharp vertex
     v = [(0.0, 1000.0), (0.4, 600.0), (1.0, 900.0)]
@@ -689,6 +751,15 @@ def test_segments_from_labels_each_group_pca_sorted():
 def test_integer_distances_unbounded_normalises_to_smallest_gap():
     dm = np.array([[0.0, 0.5, 1.5], [0.5, 0.0, 2.0], [1.5, 2.0, 0.0]])
     np.testing.assert_array_equal(_integer_distances(dm), [[0, 1, 3], [1, 0, 4], [3, 4, 0]])
+
+
+@pytest.mark.parametrize("limit", [None, 65535])
+def test_integer_distances_are_int64(limit):
+    # numpy's default integer has 32 bits on wasm32; 1e10 does not fit there.
+    dm = np.array([[0.0, 1e-10, 1.0], [1e-10, 0.0, 1.0], [1.0, 1.0, 0.0]])
+    out = _integer_distances(dm, limit)
+    assert out.dtype == np.int64
+    assert out.max() == (10**10 if limit is None else limit)
 
 
 def test_integer_distances_bound_scales_largest_to_limit():
