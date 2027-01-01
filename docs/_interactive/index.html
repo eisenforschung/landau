@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Mg–Ca phase diagram</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e1116);--ink:light-dark(#14171c,#eef1f5);--soft:light-dark(#56606d,#a3adba);--line:light-dark(#d4dae2,#2f3742);--accent:light-dark(#0a5cff,#7aa7ff);--bad:light-dark(#b3150f,#ff8a83)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif;overflow-x:clip}
+main{padding:4px 4px 16px}
+h2{font-size:18px;margin:0 0 10px}
+p{margin:0 0 14px;max-width:75ch}.soft{color:var(--soft);font-size:14px}.bad{color:var(--bad)}
+.cols{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:28px;align-items:start}
+@media(max-width:820px){.cols{grid-template-columns:minmax(0,1fr)}}
+#fig{position:relative;background:#fff;color:#222;border:1px solid var(--line);padding:8px;min-height:260px;display:grid;place-items:center;text-align:center}
+#fig svg{width:100%;height:auto;display:block}#fig.busy svg{opacity:.45}
+#read{min-height:1.5em;font-variant-numeric:tabular-nums;margin:8px 0 14px}
+fieldset{border:0;padding:0;margin:0 0 20px}legend{font-weight:600;padding:0;margin-bottom:6px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}.seg label{border:1px solid var(--line);padding:9px 12px;cursor:pointer}
+.seg input{position:absolute;opacity:0}.seg label:has(:checked){background:var(--accent);color:var(--bg);border-color:var(--accent)}
+.seg label:has(:focus-visible),button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.row{display:flex;gap:10px;align-items:center;padding:3px 0}.row>label:first-child{flex:1;overflow-wrap:anywhere}
+input[type=number]{width:6.5em;font:inherit;padding:7px;background:var(--bg);color:var(--ink);border:1px solid var(--line)}
+input[type=checkbox]{width:20px;height:20px;vertical-align:-4px;accent-color:var(--accent)}
+button{font:inherit;padding:9px 14px;background:var(--bg);color:var(--ink);border:1px solid var(--line);cursor:pointer}
+table{border-collapse:collapse;width:100%;font-size:15px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:7px 10px 7px 0;border-bottom:1px solid var(--line);vertical-align:top}
+.scroll{overflow-x:auto}[hidden]{display:none!important}
+</style></head><body><main>
+<div id="intro"><p><button id="start" type="button">Run in your browser</button></p>
+<p class="soft">Downloads Python and landau, about 20 MB.</p></div>
+<div id="app" hidden><p class="soft" id="source">Mg–Ca, free energies of the worked example.</p>
+<div class="cols"><div>
+<div id="fig" role="img" aria-label="Phase diagram"><span id="wait">Starting Python</span></div>
+<p id="read" class="soft" aria-live="off"></p>
+<div id="messages" aria-live="polite"></div>
+<h2 id="transitions-title">Transitions</h2><div class="scroll"><table id="transitions"></table></div>
+</div><div>
+<fieldset><legend>Plot</legend><div class="seg" id="views"></div></fieldset>
+<fieldset><legend>Temperature, K</legend>
+<div class="row"><label for="tmin">From</label><input type="number" id="tmin" step="10"></div>
+<div class="row"><label for="tmax">To</label><input type="number" id="tmax" step="10"></div>
+<div class="row" id="tcutrow"><label for="tcut">Free energy curves at</label><input type="number" id="tcut" step="10"></div></fieldset>
+<fieldset><legend>Phases, with a shift in meV/atom</legend><div id="phases"></div></fieldset>
+<fieldset><legend>Data</legend><div class="row"><label for="file">Open another CSV (phase, c, T, F)</label></div><input type="file" id="file" accept=".csv,text/csv">
+<p></p><button id="copy" type="button">Copy phase boundaries as CSV</button></fieldset>
+<p class="soft" id="status"></p>
+</div></div></div></main>
+<script type="text/plain" id="worker">
+// Runs Python off the main thread.
+const T0=performance.now(), say=text=>postMessage({text,t:(performance.now()-T0)/1000});
+let py;
+const ready=(async()=>{
+  const {loadPyodide}=await import(CDN+'pyodide.mjs');
+  py=await loadPyodide({indexURL:CDN});
+  say('Python started, loading packages');
+  await py.loadPackage(['micropip','numpy','scipy','pandas','matplotlib','shapely','scikit-learn']);
+  say('Installing landau');
+  await py.pyimport('micropip').install([WHEEL,'python-tsp']);
+  say('Importing landau');
+  await py.runPythonAsync(CODE); say('Ready');
+})();
+ready.catch(e=>postMessage({fatal:String(e.message||e).slice(-800)}));
+let queue=Promise.resolve();
+onmessage=({data})=>{queue=queue.then(async()=>{try{await ready}catch{return}
+  const t=performance.now(), out=JSON.parse(py.globals.get('call')(data.fn,JSON.stringify(data.arg)));
+  postMessage({fn:data.fn,out,s:(performance.now()-t)/1000})})};
+</script>
+<script>{
+// written next to this page by the documentation build, see docs/conf.py
+const CDN='https://cdn.jsdelivr.net/pyodide/v314.0.8/full/';
+const S={data:'mgca.csv',element:'Ca'};
+// fill the frame of the documentation page and follow its light/dark switch
+if(frameElement){new ResizeObserver(()=>frameElement.style.height=document.body.scrollHeight+'px').observe(document.body);
+  const host=parent.document.body,theme=()=>document.documentElement.dataset.theme=host.dataset.theme||'auto';
+  new MutationObserver(theme).observe(host,{attributeFilter:['data-theme']});theme()}
+const $=i=>document.getElementById(i), el=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k);return e};
+let info=null,busy=false,again=false,boundaries='',view='cT';
+let w;
+// matplotlib's math subscripts, as in Mg$_2$Ca, in plain text
+const plain=t=>t.replace(/\$_\{?(\d+)\}?\$/g,(_,n)=>[...n].map(d=>'₀₁₂₃₄₅₆₇₈₉'[d]).join(''));
+const note=(text,bad)=>$('messages').append(el('p',{textContent:plain(text),className:bad?'bad':'soft'}));
+const fatal=m=>{$('messages').replaceChildren();note('Python did not start. '+m,true);$('wait')&&($('wait').textContent='No diagram')};
+const read=text=>w.postMessage({fn:'read',arg:{csv:text,settings:S}});
+const draw=()=>{if(!info)return;if(busy){again=true;return}busy=true;$('fig').classList.add('busy');
+  const shift={},on=[];for(const p of info.phases){if($('on-'+p.id).checked)on.push(p.name);shift[p.name]=+$('shift-'+p.id).value||0}
+  w.postMessage({fn:'draw',arg:{view,on,shift,tmin:+$('tmin').value,tmax:+$('tmax').value,tcut:+$('tcut').value}})};
+const controls=()=>{
+  if(!info.views.some(v=>v[0]===view))view=info.views[0][0];
+  $('views').replaceChildren(...info.views.map(([k,t])=>{const i=el('input',{type:'radio',name:'view',id:'view-'+k,checked:k===view});i.onchange=()=>{view=k;$('tcutrow').hidden=k!=='F';draw()};return el('label',{},i,t)}));
+  $('tcutrow').hidden=view!=='F';
+  $('tmin').value=info.tmin;$('tmax').value=info.tmax;$('tcut').value=info.tcut;
+  $('phases').replaceChildren(...info.phases.map(p=>{const on=el('input',{type:'checkbox',id:'on-'+p.id,checked:true}),sh=el('input',{type:'number',id:'shift-'+p.id,value:0,step:1,ariaLabel:'Shift of '+plain(p.name)+' in meV/atom'});on.onchange=sh.onchange=draw;
+    return el('div',{className:'row'},el('label',{},on,' '+plain(p.name),el('span',{className:'soft',textContent:'  '+p.data})),sh)}));
+};
+const receive=({data:d})=>{
+  if(d.fatal)return fatal(d.fatal);
+  if(d.text){$('status').textContent=d.t.toFixed(0)+' s: '+d.text;if($('wait'))$('wait').textContent=d.text;return}
+  if(d.fn==='read'){$('messages').replaceChildren();if(d.out.error)return note(d.out.error,true);info=d.out;controls();draw();return}
+  busy=false;$('fig').classList.remove('busy');$('messages').replaceChildren();
+  if(d.out.error)note(d.out.error,true);
+  else{$('fig').innerHTML=d.out.svg;calibrate();boundaries=d.out.boundaries;for(const n of d.out.notes)note(n);
+    const h=d.out.transitions;$('transitions').replaceChildren(...(h.rows.length?[el('thead',{},el('tr',{},...h.columns.map(c=>el('th',{textContent:c})))),el('tbody',{},...h.rows.map(r=>el('tr',{},...r.map(c=>el('td',{textContent:plain(c)})))))]:[el('tbody',{},el('tr',{},el('td',{textContent:'None in this temperature range.'})))]))}
+  $('status').textContent='Last calculation: '+d.s.toFixed(1)+' s';window.drawn=(window.drawn||0)+1;
+  if(again){again=false;draw()}
+};
+// Position under the pointer, from the tick positions that landau writes into the SVG
+let ax=null;
+const calibrate=()=>{const f=(k,h)=>{const t=[...$('fig').querySelectorAll('.landau-'+k+'tick[data-value]')].map(g=>{const b=g.getBoundingClientRect(),o=$('fig').getBoundingClientRect();return[+g.dataset.value,(h?b.left+b.width/2-o.left:b.top+b.height/2-o.top)/o.width]}).sort((a,b)=>a[0]-b[0]);if(t.length<2)return null;const a=t[0],b=t.at(-1);return p=>a[0]+(p-a[1])*(b[0]-a[0])/(b[1]-a[1])};const x=f('x',true),y=f('y',false);ax=x&&y?{x,y}:null};
+$('fig').addEventListener('pointermove',e=>{if(!info||!ax)return;const o=$('fig').getBoundingClientRect(),x=ax.x((e.clientX-o.left)/o.width),y=ax.y((e.clientY-o.top)/o.width),g=e.target.closest('[data-phases],[data-phase]');
+  const names=g?(g.dataset.phases?[...new Set(JSON.parse(g.dataset.phases))].join(' + '):g.dataset.phase):'';
+  $('read').textContent=(names?plain(names)+', ':'')+(view==='cT'?'c = '+x.toFixed(3)+', T = '+y.toFixed(0)+' K':view==='muT'?'Δμ = '+x.toFixed(3)+' eV, T = '+y.toFixed(0)+' K':view==='F'?'c = '+x.toFixed(3)+', '+y.toFixed(3)+' eV/atom':'T = '+x.toFixed(0)+' K, '+y.toFixed(3)+' eV/atom')});
+for(const i of ['tmin','tmax','tcut'])$(i).addEventListener('change',draw);
+$('file').addEventListener('change',async e=>{const f=e.target.files[0];if(f){$('source').textContent=f.name;read(await f.text())}});
+$('copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(boundaries);$('status').textContent='Copied.'}catch{$('status').textContent='The browser refused the copy.'}});
+const get=async name=>{const r=await fetch(name);if(!r.ok)throw Error(name+': HTTP '+r.status);return r.text()};
+$('start').addEventListener('click',async()=>{$('intro').hidden=true;$('app').hidden=false;
+  try{const [python,csv,wheel]=await Promise.all(['page.py',S.data,'wheel.txt'].map(get));
+    const code='const CDN='+JSON.stringify(CDN)+',WHEEL='+JSON.stringify(new URL(wheel.trim(),document.baseURI).href)+',CODE='+JSON.stringify(python)+';\n'+$('worker').textContent;
+    w=new Worker(URL.createObjectURL(new Blob([code],{type:'text/javascript'})),{type:'module'});
+    w.onerror=e=>fatal(e.message||'The worker could not start.');w.onmessage=receive;read(csv)
+  }catch(e){fatal(e.message)}});
+}</script></body></html>
