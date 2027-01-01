@@ -465,17 +465,21 @@ def _single_linkage_2d(X, distance_threshold):
         raise ValueError("cannot cluster non-finite coordinates")
     if len(X) < 2:
         return np.zeros(len(X), dtype=np.intp)
-    # duplicates are at distance 0, so in one cluster; qhull rejects them
-    U, inverse = np.unique(X, axis=0, return_inverse=True)
+    # (near-)duplicates belong to one cluster; qhull rejects the former and loses edges on the
+    # latter, so keep one point of each set that agrees to 1e-9 (the coordinates are of order one)
+    _, keep, inverse = np.unique(np.round(X, 9), axis=0, return_index=True, return_inverse=True)
+    U = X[keep]
     inverse = inverse.ravel()
     if len(U) == 1:
         return np.zeros(len(X), dtype=np.intp)
     try:
         tri = Delaunay(U)
     except QhullError:
-        # all points on one line (e.g. a line phase at constant c): link neighbours along it;
-        # np.unique sorts lexicographically, so U[0] and U[-1] are the two ends of the line
-        order = np.argsort((U - U[0]) @ (U[-1] - U[0]), kind="stable")
+        # all points on one line (e.g. a line phase at constant c): link neighbours along it.
+        # The direction goes to the point farthest from U[0]: lexicographic ends can differ
+        # by round-off alone and then give no direction
+        far = U[np.argmax(np.linalg.norm(U - U[0], axis=1))]
+        order = np.argsort((U - U[0]) @ (far - U[0]), kind="stable")
         edges = np.column_stack([order[:-1], order[1:]])
     else:
         s = tri.simplices

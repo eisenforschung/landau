@@ -1,8 +1,9 @@
 import pytest
 import numpy as np
 import pandas as pd
-from hypothesis import given, settings, strategies as st
+from hypothesis import assume, example, given, settings, strategies as st
 from scipy.special import logsumexp, softmax
+from scipy.spatial.distance import pdist
 from landau.calculate import (
     calc_phase_diagram,
     find_one_point,
@@ -163,8 +164,12 @@ def test_single_linkage_2d_matches_sklearn_on_lattice(points, half):
     ),
     d=st.floats(0.01, 0.5),
 )
+# near-duplicates that qhull cannot triangulate, with the lexicographic ends round-off apart
+@example(points=[(0.0, 0.0), (0.0, 1.0), (3.6e-15, 0.0)], d=0.25)
 def test_single_linkage_2d_matches_sklearn_on_floats(points, d):
     X = np.array(points)
+    # near-duplicates are merged to 1e-9, so pairs that close to the cut may land on either side
+    assume(not (np.abs(pdist(X) - d) < 1e-8).any())
     np.testing.assert_array_equal(
         _single_linkage_2d(X, d), _first_appearance(_sklearn_single_linkage(X, d))
     )
