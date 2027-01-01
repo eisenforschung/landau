@@ -13,6 +13,36 @@ Pyodide is Python compiled to WebAssembly. With it landau runs unchanged in the 
 page that calculates the diagram itself: the reader can switch phases on and off, shift each one in meV/atom, change the temperature range,
 look at c–T, Δμ–T and f(c), read the transition temperatures, and open another CSV.
 
+## Does the host set a content security policy?
+
+Decide this first, it picks the recipe.
+
+| host | policy | recipe |
+|---|---|---|
+| claude.ai artifact | the page may fetch only its own files (`connect-src`) | behind a CSP |
+| ReadTheDocs, GitHub Pages, your own server | none unless you set one | without a CSP |
+
+### Behind a CSP
+
+Runs, as long as the page ships Python, landau and every dependency as its own files. Nothing may come from jsDelivr or PyPI.
+`landau_page.py` does this; follow the sections below. Checked in headless Firefox 140 with a policy that allows only the page's own files.
+
+### Without a CSP
+
+Runs, and needs no bundle and no `landau_page.py runtime`. The page loads Pyodide and its compiled packages from jsDelivr, and installs
+the rest with `micropip`:
+
+```js
+const {loadPyodide} = await import('https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyodide.mjs');
+const py = await loadPyodide();
+await py.loadPackage(['micropip', 'numpy', 'scipy', 'pandas', 'matplotlib', 'shapely', 'scikit-learn']);
+await py.pyimport('micropip').install([LANDAU_WHEEL_URL, 'python-tsp']);
+```
+
+PyPI has only a source archive of landau, so serve a wheel next to the page (`pip wheel --no-deps -w OUT .` in a checkout).
+The documentation's interactive example (`docs/_interactive/`, https://github.com/eisenforschung/landau/pull/652) is built this way.
+Checked in headless Chromium: about 21 MB transferred, the first Mg–Ca diagram after about 21 s.
+
 ## Bundle Python once
 
 ```bash
