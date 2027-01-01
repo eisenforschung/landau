@@ -88,19 +88,6 @@ def invariants(df):
     return {"columns": ["T, K", "Phases" if STATE["unary"] else "Phases (c)", "Kind"], "rows": rows}
 
 
-def extrapolated(df):
-    """Name the phases that are stable outside the temperatures they were sampled at."""
-    out = []
-    for name, d in STATE["df"].groupby("phase", sort=False):
-        s = df[(df["phase"] == name) & df["stable"]]["T"]
-        # a solution is covered where all its compositions were sampled
-        r = d.groupby("c")["T"].agg(["min", "max"])
-        lo, hi = r["min"].max(), r["max"].min()
-        if len(s) and (s.min() < lo - 1 or s.max() > hi + 1):
-            out.append(f"{name} is stable from {s.min():.0f} to {s.max():.0f} K but was sampled from {lo:.0f} to {hi:.0f} K; the rest is extrapolated.")
-    return out
-
-
 def diagram(on, shift, tmin, tmax):
     """Phases, sampled chemical potentials and landau's table; kept until the input changes, so other views are quick."""
     key = (on, shift, tmin, tmax)
@@ -140,12 +127,13 @@ def draw(view, on, shift, tmin, tmax, tcut):
     else:
         plot_phase_diagram(df, ax=ax, element=element, transition_temperatures=True)
     buf = io.BytesIO()
-    save_layered_svg(fig, buf, inkscape=False, bbox_inches="tight")
+    # text as paths: the browser need not have matplotlib's fonts, which mathtext glyphs are positioned for
+    save_layered_svg(fig, buf, text_as_text=False, inkscape=False, bbox_inches="tight")
     plt.close("all")
     svg = buf.getvalue().decode()
     table = df[df["stable"]] if STATE["unary"] else get_transitions(df)
     cols = [k for k in ("T", "mu", "transition", "phase", "c") if k in table.columns]
-    return {"svg": svg[svg.index("<svg"):], "notes": extrapolated(df), "transitions": invariants(df),
+    return {"svg": svg[svg.index("<svg"):], "transitions": invariants(df),
             "boundaries": table[cols].to_csv(index=False)}
 
 
