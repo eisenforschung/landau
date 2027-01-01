@@ -70,11 +70,8 @@ Python `>=3.11,<3.15`.
   `Refiner` subclasses are plain classes;
   `AbstractPolyMethod` is a non-frozen dataclass.
 - Phases are scalar-in/scalar-out and shape-preserving (`_scalarize`).
-  A new phase gets a `CASES` entry in `tests/unit/phases/test_broadcast_contract.py`,
-  a new 1-D interpolator one in `tests/unit/interpolate/test_shape_contract.py`,
-  and a new `TemperatureInterpolator` also coverage in `tests/regression/test_issue_428.py`.
-- Phases derive state outside their fields only in a `cached_property`:
-  pickle and fleche rebuild them without calling `__post_init__`.
+  A new phase gets a `CASES` entry in `tests/unit/phases/test_broadcast_contract.py`, a new 1-D interpolator one in `tests/unit/interpolate/test_shape_contract.py`, and a new `TemperatureInterpolator` also coverage in `tests/regression/test_issue_428.py`.
+- Phases derive state outside their fields only in a `cached_property`: pickle and fleche rebuild them without calling `__post_init__`.
 - Fits do not depend on the units of `x` and `y` (`_standardize`).
 - Every two-phase refiner solves `phi_1 = phi_2`;
   `_dominated` drops points that are not stable.
