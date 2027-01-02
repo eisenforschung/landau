@@ -44,6 +44,44 @@ def _clean_points(
     return pp[idx], border[idx], segment_label[idx]
 
 
+# Width, in standardized coordinates, below which a part of a region counts as a line:
+# below what a plot resolves, far above the rounding of coordinates.
+_TAIL_WIDTH = 1e-3
+
+
+def _repair(shape: shapely.Polygon) -> shapely.Polygon | None:
+    """Largest valid part of a self-intersecting outline, together with the thin tails connected to it.
+
+    Where a region narrows to nothing, e.g. a solubility vanishing towards low temperature, its two edges fall onto
+    each other and the outline runs along one line and back.
+    Keeping the largest valid part alone cuts such a tail off, although the phase is stable along it.
+    Stretches of the outline where it encloses less than ``_TAIL_WIDTH`` are therefore drawn about that wide,
+    within the convex hull of the outline.
+    Parts wider than a few times that which touch the largest one only in a point are stray loops and are dropped.
+    Expects standardized coordinates, and returns ``None`` if the outline encloses no area.
+    """
+    valid = shapely.make_valid(shape, method="structure", keep_collapsed=False)
+    parts = [p for p in shapely.get_parts(valid) if isinstance(p, shapely.Polygon) and not p.is_empty]
+    if not parts:
+        return None
+    body = max(parts, key=shapely.area)
+    # grown back by more than it was eroded, so that it covers its own outline, but by less than the tails are buffered,
+    # so that they overlap the body
+    wide = valid.buffer(-_TAIL_WIDTH / 2).buffer(0.75 * _TAIL_WIDTH, join_style="mitre")
+    tails = shape.exterior.difference(wide).buffer(_TAIL_WIDTH / 2)
+    if tails.is_empty:
+        return body
+    # a tour zigzagging between the two edges pinches off slivers, which link the body to the tail
+    slivers = [p for p in parts if p is not body and p.buffer(-2.5 * _TAIL_WIDTH).is_empty]
+    # the grid keeps the overlay robust against the two edges of a tail being closer than rounding
+    whole = shapely.union_all([body, *slivers, tails], grid_size=1e-9).intersection(shape.convex_hull, grid_size=1e-9)
+    whole = max((p for p in shapely.get_parts(whole) if isinstance(p, shapely.Polygon)), key=shapely.area)
+    # a tail has a free end; an outline around a hole has stray edges instead, and only its exterior would be drawn
+    if any(not shapely.Polygon(hole).buffer(-_TAIL_WIDTH / 2).is_empty for hole in whole.interiors):
+        return body
+    return shapely.Polygon(whole.exterior)
+
+
 @dataclass
 class AbstractPolyMethod(abc.ABC):
     min_c_width: float = 0.01
@@ -81,10 +119,8 @@ class AbstractPolyMethod(abc.ABC):
             if isinstance(shape, shapely.Polygon) and not shape.is_valid:
                 warn(f"{type(self).__name__}._make produced an invalid polygon "
                      f"({shapely.is_valid_reason(shape)}); repairing it.")
-                shape = shapely.make_valid(shape, method="structure", keep_collapsed=False)
-                if isinstance(shape, shapely.MultiPolygon):
-                    shape = max(shape.geoms, key=shapely.area)
-                elif not isinstance(shape, shapely.Polygon):
+                shape = _repair(shape)
+                if shape is None:
                     return None
 
         if shape.is_empty:
